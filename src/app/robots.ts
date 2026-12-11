@@ -1,13 +1,14 @@
 import { MetadataRoute } from 'next';
+import { BRAND_CONFIG } from '@/lib/pedro-figueira-config';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://barbearia-do-noah.vercel.app';
+  const baseUrl = BRAND_CONFIG.siteUrl;
   return {
     rules: [
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/dashboard/', '/painel-cliente/', '/api/'],
+        disallow: ['/dashboard/', '/painel-cliente/', '/api/', '/login'],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

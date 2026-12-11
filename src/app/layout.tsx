@@ -28,51 +28,51 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "Noah Barber Studio | Atendimento Exclusivo & Alta Precisão",
-  description: "Noah Barber Studio em Morada de Laranjeiras, Serra - ES. Cortes de alta precisão, visagismo, barba na toalha aquecida e atendimento exclusivo por Noah Ferreira e Adrian Santos.",
+  title: "Pedro Figueira Barbearia | 2 Unidades em Cuiabá - MT",
+  description:
+    "Pedro Figueira Barbearia em Cuiabá - MT. Unidades Campos Elíseos (Av. General Mello, 2602) e Pico do Amor (Av. General Melo, 1527). Cortes modernos, barba, planos mensais e agendamento online.",
   keywords: [
-    "Noah Barber Studio",
-    "Barbearia do Noah",
-    "Noah Ferreira",
-    "Adrian Santos",
-    "Barbearia Serra ES",
-    "Morada de Laranjeiras",
-    "Corte Masculino de Alta Precisão",
+    "Pedro Figueira Barbearia",
+    "Barbearia Cuiabá",
+    "Barbearia Campos Elíseos Cuiabá",
+    "Barbearia Pico do Amor Cuiabá",
+    "Corte Masculino Cuiabá",
     "Barboterapia",
-    "Agendamento Online",
+    "AppBarber Pedro Figueira",
   ],
-  authors: [{ name: "Noah Barber Studio" }],
+  authors: [{ name: "Pedro Figueira Barbearia" }],
   icons: {
     icon: [
-      { url: "/brand/logo-square-512.png?v=noah-2026", sizes: "512x512", type: "image/png" },
-      { url: "/icon-512.png?v=noah-2026", sizes: "512x512", type: "image/png" },
-      { url: "/icon-192.png?v=noah-2026", sizes: "192x192", type: "image/png" },
-      { url: "/icon.png?v=noah-2026", sizes: "32x32", type: "image/png" },
+      { url: "/brand/pedro-figueira-square-512.png?v=pf-2026-v1", sizes: "512x512", type: "image/png" },
+      { url: "/icon-512.png?v=pf-2026-v1", sizes: "512x512", type: "image/png" },
+      { url: "/icon-192.png?v=pf-2026-v1", sizes: "192x192", type: "image/png" },
+      { url: "/icon.png?v=pf-2026-v1", sizes: "32x32", type: "image/png" },
       { url: "/favicon.ico", sizes: "any" },
     ],
     apple: [
-      { url: "/apple-icon.png?v=noah-2026", sizes: "180x180", type: "image/png" },
+      { url: "/apple-icon.png?v=pf-2026-v1", sizes: "180x180", type: "image/png" },
     ],
     shortcut: "/favicon.ico",
   },
   manifest: "/manifest.json",
   openGraph: {
-    title: "Noah Barber Studio | Atendimento Exclusivo & Alta Precisão",
-    description: "Noah Barber Studio em Serra - ES. Cortes milimétricos, visagismo e barboterapia em ambiente reservado de alto padrão.",
+    title: "Pedro Figueira Barbearia | Cuiabá - MT",
+    description:
+      "Duas unidades em Cuiabá para cuidar do seu visual com maestria: Campos Elíseos e Pico do Amor. Agende pelo AppBarber.",
     url: SITE_URL,
-    siteName: "Noah Barber Studio",
+    siteName: "Pedro Figueira Barbearia",
     images: [
       {
-        url: `${SITE_URL}/brand/noah-og-banner.png?v=noah-2026`,
+        url: `${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`,
         width: 1200,
         height: 630,
-        alt: "Noah Barber Studio Oficial",
+        alt: "Pedro Figueira Barbearia Oficial",
       },
       {
-        url: `${SITE_URL}/opengraph-image.png?v=noah-2026`,
+        url: `${SITE_URL}/opengraph-image.png?v=pf-2026-v1`,
         width: 1200,
         height: 630,
-        alt: "Noah Barber Studio",
+        alt: "Pedro Figueira Barbearia",
       },
     ],
     locale: "pt_BR",
@@ -80,9 +80,10 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Noah Barber Studio",
-    description: "Estúdio de barbearia privativo e cortes de alta precisão no Noah Barber Studio.",
-    images: [`${SITE_URL}/brand/noah-og-banner.png?v=noah-2026`],
+    title: "Pedro Figueira Barbearia",
+    description:
+      "Duas unidades em Cuiabá - MT: Campos Elíseos e Pico do Amor. Agende seu horário pelo AppBarber.",
+    images: [`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`],
   },
   alternates: {
     canonical: SITE_URL,
@@ -92,20 +93,39 @@ export const metadata: Metadata = {
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "BarberShop",
-  "name": "Barbearia do Noah",
-  "image": `${SITE_URL}/brand/logo-square-512.png`,
+  "name": "Pedro Figueira Barbearia",
+  "image": `${SITE_URL}/brand/pedro-figueira-square-512.png`,
   "@id": SITE_URL,
   "url": SITE_URL,
-  "telephone": "+55-00-00000-0000",
+  "telephone": "+55-65-99237-8251",
   "priceRange": "$$",
+  "address": {
+    "@type": "PostalAddress",
+    "streetAddress": "Av. General Mello, 2602 - Campos Elíseos",
+    "addressLocality": "Cuiabá",
+    "addressRegion": "MT",
+    "addressCountry": "BR",
+  },
   "openingHoursSpecification": [
     {
       "@type": "OpeningHoursSpecification",
-      "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      "opens": "09:00",
-      "closes": "20:00"
-    }
-  ]
+      "dayOfWeek": ["Monday", "Wednesday", "Thursday", "Friday"],
+      "opens": "08:00",
+      "closes": "19:00",
+    },
+    {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": "Tuesday",
+      "opens": "08:00",
+      "closes": "21:00",
+    },
+    {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": "Saturday",
+      "opens": "08:00",
+      "closes": "18:30",
+    },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -118,20 +138,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="theme-color" content="#050608" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Barbearia do Noah" />
-        <link rel="icon" type="image/png" sizes="512x512" href="/brand/logo-square-512.png?v=noah-2026-v3" />
-        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=noah-2026-v3" />
-        <link rel="icon" type="image/png" sizes="32x32" href="/icon.png?v=noah-2026-v3" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=noah-2026-v3" />
-        <link rel="shortcut icon" href="/favicon.ico?v=noah-2026-v3" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png?v=noah-2026-v3" />
-        <meta property="og:image" content="https://barbearia-do-noah.vercel.app/brand/noah-og-banner.png?v=noah-2026-v3" />
-        <meta property="og:image:secure_url" content="https://barbearia-do-noah.vercel.app/brand/noah-og-banner.png?v=noah-2026-v3" />
+        <meta name="apple-mobile-web-app-title" content="Pedro Figueira" />
+        <link rel="icon" type="image/png" sizes="512x512" href="/brand/pedro-figueira-square-512.png?v=pf-2026-v1" />
+        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=pf-2026-v1" />
+        <link rel="icon" type="image/png" sizes="32x32" href="/icon.png?v=pf-2026-v1" />
+        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=pf-2026-v1" />
+        <link rel="shortcut icon" href="/favicon.ico?v=pf-2026-v1" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png?v=pf-2026-v1" />
+        <meta property="og:image" content={`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`} />
+        <meta property="og:image:secure_url" content={`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`} />
         <meta property="og:image:type" content="image/png" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta name="twitter:image" content="https://barbearia-do-noah.vercel.app/brand/noah-og-banner.png?v=noah-2026-v3" />
-        <link rel="image_src" href="https://barbearia-do-noah.vercel.app/brand/noah-og-banner.png?v=noah-2026-v3" />
+        <meta name="twitter:image" content={`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`} />
+        <link rel="image_src" href={`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

@@ -1,13 +1,13 @@
-// Service Worker para Noah Barber Studio PWA
-const CACHE_NAME = 'noah-barber-studio-v5';
+// Service Worker para Pedro Figueira Barbearia PWA
+const CACHE_NAME = 'pedro-figueira-v1';
 const ASSETS_TO_CACHE = [
   '/',
   '/manifest.json',
   '/favicon.ico',
-  '/icon.png?v=noah-2026-v3',
-  '/icon-192.png?v=noah-2026-v3',
-  '/icon-512.png?v=noah-2026-v3',
-  '/apple-icon.png?v=noah-2026-v3'
+  '/icon.png?v=pf-2026-v1',
+  '/icon-192.png?v=pf-2026-v1',
+  '/icon-512.png?v=pf-2026-v1',
+  '/apple-icon.png?v=pf-2026-v1'
 ];
 
 self.addEventListener('install', (event) => {
@@ -25,7 +25,6 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         cacheNames.map((name) => {
           if (name !== CACHE_NAME) {
-            console.log('Limpando cache legado:', name);
             return caches.delete(name);
           }
         })

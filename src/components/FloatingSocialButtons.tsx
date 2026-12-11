@@ -1,9 +1,10 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { BRAND_CONFIG, UNITS } from "@/lib/pedro-figueira-config";
 
-const INSTAGRAM_URL = "https://www.instagram.com/studio.nbarber?utm_source=ig_web_button_share_sheet&hvrq=ZDNlZDc0MzIxNw==";
-const WHATSAPP_URL = "https://wa.me/5527992693638?text=Ol%C3%A1%20Noah!%20Gostaria%20de%20agendar%20um%20hor%C3%A1rio%20no%20Noah%20Barber%20Studio.";
+const INSTAGRAM_URL = BRAND_CONFIG.instagramUrl;
+const WHATSAPP_URL = UNITS[0].whatsappUrl;
 
 function InstagramIcon({ className = "w-6 h-6" }: { className?: string }) {
   return (
@@ -26,12 +27,11 @@ function WhatsAppIcon({ className = "w-6 h-6" }: { className?: string }) {
 export default function FloatingSocialButtons() {
   return (
     <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3 pointer-events-auto">
-      {/* Botão Flutuante Instagram */}
       <motion.a
         href={INSTAGRAM_URL}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Instagram Noah Barber Studio"
+        aria-label="Instagram Pedro Figueira Barbearia"
         initial={{ scale: 0, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ delay: 1, duration: 0.5, type: "spring" }}
@@ -40,20 +40,17 @@ export default function FloatingSocialButtons() {
         className="group relative w-12 h-12 md:w-14 md:h-14 rounded-full bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white flex items-center justify-center shadow-[0_8px_30px_rgba(220,39,67,0.35)] hover:shadow-[0_12px_40px_rgba(220,39,67,0.6)] transition-all duration-300"
       >
         <InstagramIcon className="w-6 h-6 md:w-7 md:h-7" />
-        
-        {/* Tooltip Desktop */}
         <span className="absolute right-full mr-3 px-3 py-1.5 rounded-xl bg-[#080A0E]/95 text-white text-xs font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none border border-white/10 shadow-2xl hidden sm:flex items-center gap-1.5 backdrop-blur-md">
           <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse" />
-          @studio.nbarber
+          {BRAND_CONFIG.instagramHandle}
         </span>
       </motion.a>
 
-      {/* Botão Flutuante WhatsApp */}
       <motion.a
         href={WHATSAPP_URL}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="WhatsApp Noah Barber Studio"
+        aria-label="WhatsApp Pedro Figueira Barbearia"
         initial={{ scale: 0, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ delay: 1.2, duration: 0.5, type: "spring" }}
@@ -62,11 +59,9 @@ export default function FloatingSocialButtons() {
         className="group relative w-12 h-12 md:w-14 md:h-14 rounded-full bg-gradient-to-tr from-[#25D366] to-[#128C7E] text-white flex items-center justify-center shadow-[0_8px_30px_rgba(37,211,102,0.4)] hover:shadow-[0_12px_40px_rgba(37,211,102,0.7)] transition-all duration-300"
       >
         <WhatsAppIcon className="w-6 h-6 md:w-7 md:h-7" />
-
-        {/* Tooltip Desktop */}
         <span className="absolute right-full mr-3 px-3 py-1.5 rounded-xl bg-[#080A0E]/95 text-white text-xs font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none border border-white/10 shadow-2xl hidden sm:flex items-center gap-1.5 backdrop-blur-md">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          (27) 99269-3638
+          {UNITS[0].phoneDisplay}
         </span>
       </motion.a>
     </div>

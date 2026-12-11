@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Download, X, Share, PlusSquare, Smartphone, CheckCircle2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import LogoLasBarber from "./LogoLasBarber";
+import LogoPedroFigueira from "./LogoPedroFigueira";
 
 export default function PwaInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -126,18 +126,18 @@ export default function PwaInstallPrompt() {
             transition={{ duration: 0.3 }}
             className="fixed bottom-6 left-4 right-4 md:left-auto md:right-8 md:w-[410px] z-[90] bg-[#080A0E]/95 border border-[#DFBA73]/40 rounded-2xl p-3.5 shadow-2xl backdrop-blur-2xl flex items-center justify-between gap-3"
           >
-            {/* Ícone / Emblema Noah Barber Studio perfeitamente isolado e contido */}
+            {/* Ícone / Emblema Pedro Figueira Barbearia */}
             <div className="w-11 h-11 rounded-xl bg-[#DFBA73]/15 border border-[#DFBA73]/30 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-              <LogoLasBarber variant="emblem" size={32} />
+              <LogoPedroFigueira variant="emblem" size={32} />
             </div>
 
-            {/* Texto Descritivo Sem Risco de Sobreposição */}
+            {/* Texto Descritivo */}
             <div className="flex-1 min-w-0 pr-1">
               <h4 className="text-xs font-bold text-white tracking-wide truncate">
-                App Noah Barber Studio
+                App Pedro Figueira
               </h4>
               <p className="text-[11px] text-gray-300 leading-tight mt-0.5">
-                Instale no seu celular para agendar com 1 toque
+                Instale no seu celular para acessar rápido nossas unidades
               </p>
             </div>
 
@@ -179,13 +179,13 @@ export default function PwaInstallPrompt() {
               <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-6">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#DFBA73]/15 border border-[#DFBA73]/30 flex items-center justify-center shrink-0 overflow-hidden">
-                    <LogoLasBarber variant="emblem" size={32} />
+                    <LogoPedroFigueira variant="emblem" size={32} />
                   </div>
                   <div>
                     <h3 className="text-base font-serif font-bold text-white uppercase tracking-wider">
                       Instalar Aplicativo
                     </h3>
-                    <p className="text-[11px] text-[#DFBA73] font-mono">Noah Barber Studio Oficial</p>
+                    <p className="text-[11px] text-[#DFBA73] font-mono">Pedro Figueira Barbearia</p>
                   </div>
                 </div>
                 <button
@@ -239,7 +239,7 @@ export default function PwaInstallPrompt() {
                 /* INSTRUÇÕES PARA ANDROID / COMPUTADOR */
                 <div className="space-y-4">
                   <p className="text-xs text-gray-300 leading-relaxed">
-                    Você pode instalar o Noah Barber Studio como um aplicativo completo no seu dispositivo com suporte a tela cheia e agendamentos instantâneos.
+                    Você pode instalar a Pedro Figueira Barbearia na tela inicial do seu aparelho para acessar horários, valores e agendamento rápido pelo AppBarber com 1 toque.
                   </p>
 
                   <div className="p-4 rounded-2xl bg-[#DFBA73]/10 border border-[#DFBA73]/30 flex items-center gap-3">

@@ -2,78 +2,73 @@
 
 import { motion } from "framer-motion";
 import { useRef, useEffect } from "react";
-import { MapPin, Clock, ChevronRight, Star, ExternalLink, Scissors, Calendar } from "lucide-react";
-import { BARBERS } from "@/lib/barbers";
+import { MapPin, Clock, Star, ExternalLink, Scissors, Calendar, Phone, Check } from "lucide-react";
+import { BRAND_CONFIG, UNITS, TEAM_MEMBERS } from "@/lib/pedro-figueira-config";
 
-const GOOGLE_MAPS_URL = "https://www.google.com/maps/search/?api=1&query=Noah+Barber+Studio+Av+Paulo+Pereira+Gomes+281+Morada+de+Laranjeiras+Serra+ES";
-const GOOGLE_REVIEW_URL = "https://www.google.com/search?q=Barbearia+do+Noah&client=opera-gx&hs=wL4&sca_esv=5f8377d5827c25f8&sxsrf=AKL5yDgHlFqxLSoauMLXprWfX-I3ndAKGg:1795401111532&udm=local&lsack=l6UDa7HyH5ul1sQPmqrEqQw&sa=X&ved=2ahUKEwjxme2rhp2YAxWbkpUCHRoVMcUQjGp6BAgrEAA&biw=1919&bih=969&dpr=1#";
+type MediaItem = {
+  type: "video" | "image";
+  src: string;
+  poster?: string;
+  tag: string;
+  title: string;
+  desc: string;
+  col: string;
+};
 
-// --- VÍDEOS AUTÊNTICOS DO NOAH BARBER STUDIO ---
-const GALLERY_VIDEOS = [
+const GALLERY_MEDIA: MediaItem[] = [
   {
-    src: "/studio/video-1.mp4",
-    poster: "/studio/hero-1.jpg",
-    tag: "Conforto VIP",
-    title: "Cadeiras Reclináveis & Barboterapia",
-    desc: "Poltronas com encosto reclinável e toalha aquecida",
+    type: "video",
+    src: "/studio/pf-video-1.mp4",
+    poster: "/studio/pf-hero-1.jpg",
+    tag: "Ambiente & Cortes",
+    title: "Pedro Figueira Barbearia em Ação",
+    desc: "Estrutura completa e atendimento de alto nível em Cuiabá",
     col: "col-span-1 md:col-span-2 row-span-1",
   },
   {
-    src: "/studio/video-2.mp4",
-    poster: "/studio/hero-2.jpg",
-    tag: "Estrutura Moderna",
-    title: "Iluminação Hexagonal 6000K",
-    desc: "Luz de alta fidelidade para corte milimétrico e visagismo",
+    type: "video",
+    src: "/studio/pf-video-2.mp4",
+    poster: "/studio/pf-hero-2.jpg",
+    tag: "Precisão & Estilo",
+    title: "Degradê, Navalha & Visagismo",
+    desc: "Cada detalhe alinhado conforme o seu estilo",
     col: "col-span-1 row-span-1",
   },
   {
-    src: "/studio/video-3.mp4",
-    poster: "/studio/hero-2.jpg",
-    tag: "Arte da Barbearia",
-    title: "Degradê Preciso & Acabamento Navalhado",
-    desc: "Cortes modernos, transição suave na zero e visagismo sob medida",
+    type: "video",
+    src: "/studio/pf-video-3.mp4",
+    poster: "/studio/pf-hero-3.jpg",
+    tag: "Experiência VIP",
+    title: "Ritual Completo & Barboterapia",
+    desc: "Conforto, resenha e acabamento impecável",
     col: "col-span-1 row-span-1",
   },
   {
-    src: "/studio/video-4.mp4",
-    poster: "/studio/hero-2.jpg",
-    tag: "Cortesia da Casa",
-    title: "Cantinho do Café & Geladeira de Bebidas",
-    desc: "Café espresso sempre fresco e geladeira com bebidas geladas",
+    type: "image",
+    src: "/studio/pf-hero-3.jpg",
+    tag: "Lounge & Bebidas",
+    title: "Cervejeira, Poltronas & Lavatórios",
+    desc: "Recepção aconchegante com bebidas geladas e atendimento para toda família",
     col: "col-span-1 row-span-1",
   },
   {
-    src: "/studio/video-5.mp4",
-    poster: "/studio/hero-3.jpg",
-    tag: "Alta Precisão",
-    title: "Rituais de Corte & Estilo Masculino",
-    desc: "Alinhamento de barba, texturização e finalização com produtos premium",
+    type: "image",
+    src: "/studio/pf-interior-1.jpg",
+    tag: "Bancadas & Iluminação",
+    title: "Iluminação LED & Cadeiras Reclináveis",
+    desc: "Ambiente amplo e preparado para cortes e química profissional",
     col: "col-span-1 row-span-1",
   },
   {
-    src: "/studio/video-6.mp4",
-    poster: "/studio/hero-1.jpg",
-    tag: "Cosméticos Nobres",
-    title: "Bancada de Produtos Profissionais",
-    desc: "Pomadas, óleos essenciais e loções de primeira linha",
-    col: "col-span-1 row-span-1",
-  },
-  {
-    src: "/studio/video-7.mp4",
-    poster: "/studio/hero-2.jpg",
-    tag: "Nossa Equipe",
-    title: "Noah Ferreira & Adrian Santos",
-    desc: "Atendimento privativo 1 a 1 focado no seu estilo e bem-estar",
+    type: "image",
+    src: "/studio/pf-equipe-1.jpg",
+    tag: "Time Completo",
+    title: "Barbeiros Especialistas em Ação",
+    desc: "Atendimento com hora marcada ou por ordem de chegada aos sábados",
     col: "col-span-1 row-span-1",
   },
 ];
 
-const HORARIOS = [
-  { dia: "Segunda – Sábado", hora: "09:00 – 20:00" },
-  { dia: "Domingo", hora: "Fechado" },
-];
-
-// Card de Avaliação no Google (Google Reviews - Modelo Mr. Bastos)
 function GoogleReviewCard() {
   return (
     <div
@@ -89,47 +84,41 @@ function GoogleReviewCard() {
               <Star key={i} className="w-4 h-4 fill-[#DFBA73] text-[#DFBA73]" />
             ))}
           </div>
-          <span className="text-[11px] font-mono font-bold text-white bg-white/10 px-2 py-0.5 rounded-full border border-white/10">
-            5.0 ★ (26)
+          <span className="text-[11px] font-mono font-bold text-white bg-white/10 px-2.5 py-0.5 rounded-full border border-white/10">
+            Cuiabá · MT
           </span>
         </div>
 
-        <h3 className="text-white font-serif text-xl leading-tight">Avaliações no Google</h3>
+        <h3 className="text-white font-serif text-xl leading-tight">Avaliações & Presença</h3>
         <p className="text-gray-300 text-xs mt-2 font-light leading-relaxed">
-          &quot;Ótimo cabeleireiro, atencioso e excelente profissional. O Noah manda muito bem no corte e barba, ambiente de alto padrão.&quot;
+          Referência em corte masculino, barba, planos mensais e atendimento familiar com duas unidades em Cuiabá — Campos Elíseos e Pico do Amor.
         </p>
       </div>
 
       <a
-        href={GOOGLE_REVIEW_URL}
+        href={BRAND_CONFIG.googleSearchUrl}
         target="_blank"
         rel="noopener noreferrer"
         className="mt-4 w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#DFBA73]/20 hover:brightness-110 active:scale-[0.99] transition-all font-mono"
       >
         <Star className="w-3.5 h-3.5 fill-black" />
-        <span>Ver 26 Avaliações no Google</span>
+        <span>Ver no Google</span>
         <ExternalLink className="w-3.5 h-3.5" />
       </a>
     </div>
   );
 }
 
-// Card de Vídeo estabilizado em GPU para evitar tremor e pulos durante o scroll no celular
-function GalleryCard({
-  item,
-}: {
-  item: (typeof GALLERY_VIDEOS)[0];
-  index: number;
-}) {
+function GalleryCard({ item }: { item: MediaItem }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
+    if (item.type !== "video") return;
     const video = videoRef.current;
     if (!video) return;
 
     let playTimeout: ReturnType<typeof setTimeout> | null = null;
 
-    // IntersectionObserver com rootMargin generoso: evita liga/desliga brusco ao rolar entre vídeos
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -158,13 +147,13 @@ function GalleryCard({
       if (playTimeout) clearTimeout(playTimeout);
       observer.disconnect();
     };
-  }, []);
+  }, [item.type]);
 
   const isWide = item.col.includes("col-span-2");
 
   return (
     <div
-      className={`group relative overflow-hidden rounded-2xl cursor-pointer ${item.col} ${
+      className={`group relative overflow-hidden rounded-2xl ${item.col} ${
         isWide ? "h-[260px] md:h-[320px]" : "h-[260px]"
       } border border-white/10 md:hover:border-[#DFBA73]/50 transition-colors duration-300 shadow-2xl bg-[#080A0E]`}
       style={{
@@ -173,33 +162,36 @@ function GalleryCard({
         backfaceVisibility: "hidden",
       }}
     >
-      <video
-        ref={videoRef}
-        src={item.src}
-        poster={item.poster || "/studio/hero-1.jpg"}
-        loop
-        muted
-        playsInline
-        preload="metadata"
-        disablePictureInPicture
-        disableRemotePlayback
-        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-        style={{
-          transform: "translate3d(0, 0, 0)",
-          backfaceVisibility: "hidden",
-        }}
-      />
+      {item.type === "video" ? (
+        <video
+          ref={videoRef}
+          src={item.src}
+          poster={item.poster || "/studio/pf-hero-1.jpg"}
+          loop
+          muted
+          playsInline
+          preload="metadata"
+          disablePictureInPicture
+          disableRemotePlayback
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          style={{
+            transform: "translate3d(0, 0, 0)",
+            backfaceVisibility: "hidden",
+          }}
+        />
+      ) : (
+        <img
+          src={item.src}
+          alt={item.title}
+          loading="lazy"
+          className="absolute inset-0 w-full h-full object-cover object-center md:group-hover:scale-105 transition-transform duration-700 pointer-events-none"
+        />
+      )}
 
-      {/* Gradiente sutil inferior para estética limpa */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#050608]/80 via-transparent to-transparent pointer-events-none" />
-
-      {/* Brilho dourado ao passar o mouse (apenas CSS, sem re-render no scroll) */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#050608]/85 via-transparent to-transparent pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-br from-[#DFBA73]/15 via-transparent to-transparent pointer-events-none transition-opacity duration-300 opacity-0 md:group-hover:opacity-100" />
-
-      {/* Linha dourada inferior */}
       <div className="absolute bottom-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-[#DFBA73] to-transparent origin-left transition-opacity duration-300 pointer-events-none opacity-0 md:group-hover:opacity-100" />
 
-      {/* Selo minimalista e legenda autêntica das comodidades do studio */}
       <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 bg-gradient-to-t from-black/95 via-black/60 to-transparent pointer-events-none z-10 flex flex-col justify-end">
         <span className="text-[10px] font-mono tracking-widest uppercase text-[#DFBA73] bg-black/85 w-fit px-2.5 py-0.5 rounded-full border border-white/10 flex items-center gap-1.5 shadow-md mb-1.5 font-bold">
           <span className="w-1.5 h-1.5 rounded-full bg-[#DFBA73]"></span>
@@ -217,114 +209,158 @@ function GalleryCard({
 }
 
 export default function NossaAreaSection({
-  onSelectBarber,
+  onOpenBooking,
 }: {
-  onSelectBarber?: (barberId: string) => void;
+  onOpenBooking?: (label?: string) => void;
 }) {
-  useEffect(() => {
-    BARBERS.forEach((b) => {
-      if (b.avatar) {
-        const img = new window.Image();
-        img.src = b.avatar;
-      }
-    });
-  }, []);
-
   return (
     <section
       id="nossa-area"
       className="relative bg-[#02050A] py-28 md:py-40 px-5 md:px-12 lg:px-24 overflow-x-clip border-t border-white/5"
     >
-      {/* Luzes atmosféricas douradas */}
       <div className="absolute -top-60 -left-40 w-[600px] h-[600px] bg-[#DFBA73]/5 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute -bottom-40 -right-40 w-[500px] h-[500px] bg-[#DFBA73]/7 rounded-full blur-[100px] pointer-events-none" />
       <div className="absolute left-5 md:left-12 top-0 bottom-0 w-[1px] bg-gradient-to-b from-transparent via-white/5 to-transparent" />
 
-      {/* ── HEADER ── */}
+      {/* ── HEADER + DUAS UNIDADES ── */}
       <div className="max-w-7xl mx-auto mb-16 md:mb-20">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-12">
+        <div className="mb-12">
+          <p className="text-[#DFBA73] uppercase tracking-[0.45em] text-xs font-semibold flex items-center gap-3 mb-5 font-mono">
+            <span className="w-8 h-[1px] bg-[#DFBA73]" />
+            Nossas Unidades & Localização
+          </p>
+          <h2 className="text-4xl sm:text-5xl md:text-7xl font-serif text-white tracking-tight leading-[1.05]">
+            Duas Unidades em <span className="italic text-[#DFBA73]">Cuiabá</span>
+          </h2>
+        </div>
 
-          {/* Título */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="flex-1"
-          >
-            <p className="text-[#DFBA73] uppercase tracking-[0.45em] text-xs font-semibold flex items-center gap-3 mb-8 font-mono">
-              <span className="w-8 h-[1px] bg-[#DFBA73]" />
-              O Estúdio & Localização
-            </p>
-
-            <h2 className="text-4xl sm:text-5xl md:text-7xl font-serif text-white tracking-tight leading-[1.05]">
-              Ambiente <br />
-              <span className="italic text-[#DFBA73]">Exclusivo</span> e Confortável
-            </h2>
-          </motion.div>
-
-          {/* Horários & Endereço */}
-          <motion.div
-            initial={{ opacity: 0, x: 40 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8, delay: 0.2 }}
-            className="flex flex-col sm:flex-row lg:flex-col gap-6 lg:min-w-[320px]"
-          >
-            {/* Horários */}
-            <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md flex-1">
-              <div className="flex items-center gap-2.5 text-[#DFBA73] text-xs font-mono uppercase tracking-widest font-semibold mb-4">
-                <Clock className="w-4 h-4" />
-                <span>Horário de Funcionamento</span>
-              </div>
-              <div className="space-y-2">
-                {HORARIOS.map((h) => (
-                  <div key={h.dia} className="flex justify-between items-center text-sm py-1 border-b border-white/5 last:border-0">
-                    <span className="text-gray-400 font-light">{h.dia}</span>
-                    <span className="text-white font-mono font-semibold">{h.hora}</span>
+        {/* Cards das 2 Unidades */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {UNITS.map((unit) => (
+            <div
+              key={unit.id}
+              className="rounded-3xl bg-white/[0.03] border border-white/10 hover:border-[#DFBA73]/40 transition-colors overflow-hidden flex flex-col justify-between shadow-2xl"
+            >
+              <div>
+                <div className="relative h-56 sm:h-64 w-full overflow-hidden bg-black">
+                  <img
+                    src={unit.image}
+                    alt={unit.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#02050A] via-[#02050A]/25 to-transparent" />
+                  <div className="absolute top-4 left-4">
+                    <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest bg-gradient-to-r from-[#F5D799] to-[#DFBA73] text-black shadow-lg">
+                      {unit.tag}
+                    </span>
                   </div>
-                ))}
+                </div>
+
+                <div className="p-6 sm:p-8 space-y-5">
+                  <div>
+                    <h3 className="text-2xl sm:text-3xl font-serif text-white">{unit.name}</h3>
+                    <p className="text-sm text-gray-300 mt-1.5 flex items-start gap-2">
+                      <MapPin className="w-4 h-4 text-[#DFBA73] shrink-0 mt-0.5" />
+                      <span>
+                        {unit.street} — <span className="text-gray-400">{unit.neighborhood}</span>
+                      </span>
+                    </p>
+                  </div>
+
+                  {/* Horários */}
+                  <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-1.5">
+                    <div className="flex items-center gap-2 text-[#DFBA73] text-[11px] font-mono uppercase tracking-widest font-semibold mb-2">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Horário de Atendimento</span>
+                    </div>
+                    {unit.hours.map((h) => (
+                      <div
+                        key={h.dia}
+                        className="flex justify-between items-center text-xs sm:text-sm py-1 border-b border-white/5 last:border-0"
+                      >
+                        <span className="text-gray-400">{h.dia}</span>
+                        <span className="text-white font-mono font-semibold">{h.hora}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Comodidades */}
+                  <div className="flex flex-wrap gap-2">
+                    {unit.amenities.map((amenity) => (
+                      <span
+                        key={amenity}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px] text-gray-300 font-mono"
+                      >
+                        <Check className="w-3 h-3 text-[#DFBA73]" />
+                        {amenity}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-6 sm:p-8 pt-0 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {unit.appBarberUrl ? (
+                  <a
+                    href={unit.appBarberUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-3 px-4 rounded-xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:brightness-110 transition-all shadow-lg shadow-[#DFBA73]/20 font-mono"
+                  >
+                    <Calendar className="w-4 h-4" />
+                    <span>Agendar AppBarber</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <a
+                    href={unit.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-3 px-4 rounded-xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:brightness-110 transition-all shadow-lg shadow-[#DFBA73]/20 font-mono"
+                  >
+                    <Phone className="w-4 h-4" />
+                    <span>Agendar WhatsApp</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href={unit.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-3 px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors font-mono"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>{unit.phoneDisplay}</span>
+                  </a>
+                  <a
+                    href={unit.mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-3 px-3 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-gray-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors font-mono"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-[#DFBA73]" />
+                    <span>Mapa</span>
+                  </a>
+                </div>
               </div>
             </div>
-
-            {/* Endereço */}
-            <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md flex-1">
-              <div className="flex items-center gap-2.5 text-[#DFBA73] text-xs font-mono uppercase tracking-widest font-semibold mb-2">
-                <MapPin className="w-4 h-4" />
-                <span>Localização</span>
-              </div>
-              <p className="text-white text-sm font-medium leading-relaxed">
-                Av. Paulo Pereira Gomes, 281 - Loja 9
-              </p>
-              <p className="text-gray-400 text-xs mt-0.5">
-                Morada de Laranjeiras, Serra - ES · CEP 29166-828
-              </p>
-              <a
-                href={GOOGLE_MAPS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs text-[#DFBA73] hover:text-white mt-3 transition-colors font-mono font-semibold"
-              >
-                <span>Abrir no Google Maps</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-
-          </motion.div>
+          ))}
         </div>
       </div>
 
-      {/* ── GRID DE VÍDEOS & AVALIAÇÃO (MODELO MR BASTOS) ── */}
-      <div className="max-w-7xl mx-auto mb-16 md:mb-20">
+      {/* ── GRID DE VÍDEOS & FOTOS REAIS ── */}
+      <div className="max-w-7xl mx-auto mb-20">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          <GalleryCard item={GALLERY_VIDEOS[0]} index={0} />
-          <GalleryCard item={GALLERY_VIDEOS[1]} index={1} />
-          <GalleryCard item={GALLERY_VIDEOS[2]} index={2} />
+          <GalleryCard item={GALLERY_MEDIA[0]} />
+          <GalleryCard item={GALLERY_MEDIA[1]} />
+          <GalleryCard item={GALLERY_MEDIA[2]} />
           <GoogleReviewCard />
-          <GalleryCard item={GALLERY_VIDEOS[3]} index={3} />
-          <GalleryCard item={GALLERY_VIDEOS[4]} index={4} />
-          <GalleryCard item={GALLERY_VIDEOS[5]} index={5} />
-          <GalleryCard item={GALLERY_VIDEOS[6]} index={6} />
+          <GalleryCard item={GALLERY_MEDIA[3]} />
+          <GalleryCard item={GALLERY_MEDIA[4]} />
+          <GalleryCard item={GALLERY_MEDIA[5]} />
         </div>
 
         {/* Faixa editorial */}
@@ -332,35 +368,30 @@ export default function NossaAreaSection({
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.8, delay: 0.5 }}
+          transition={{ duration: 0.8, delay: 0.3 }}
           className="mt-14 flex flex-col md:flex-row md:items-center md:justify-between gap-6 border-t border-b border-white/[0.06] py-7"
         >
           <div className="flex flex-col sm:flex-row sm:items-center gap-6 sm:gap-12">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.35em] text-gray-500 mb-1 font-mono">Especialidade</p>
-              <p className="text-white font-serif text-2xl">Corte & Barba</p>
+              <p className="text-[10px] uppercase tracking-[0.35em] text-gray-500 mb-1 font-mono">Pagamentos</p>
+              <p className="text-white font-serif text-xl sm:text-2xl">Crédito, Débito, PIX & Dinheiro</p>
             </div>
             <div className="hidden sm:block w-[1px] h-8 bg-white/10" />
             <div>
               <p className="text-[10px] uppercase tracking-[0.35em] text-gray-500 mb-1 font-mono">Atendimento</p>
-              <p className="text-white font-serif text-2xl">Seg – Sáb</p>
-            </div>
-            <div className="hidden sm:block w-[1px] h-8 bg-white/10" />
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.35em] text-gray-500 mb-1 font-mono">Experiência</p>
-              <p className="text-white font-serif text-2xl">Exclusiva</p>
+              <p className="text-white font-serif text-xl sm:text-2xl">Seg – Sáb</p>
             </div>
           </div>
           <div className="flex items-center gap-4 max-w-xs">
             <div className="w-10 h-[1px] bg-[#DFBA73]/50 shrink-0" />
             <p className="text-gray-300 text-sm font-light italic leading-snug">
-              &quot;Não fazemos apenas cortes. Valorizamos a sua identidade.&quot;
+              &quot;Atendimento aos sábados por ordem de chegada. Na semana, agende pelo AppBarber.&quot;
             </p>
           </div>
         </motion.div>
       </div>
 
-      {/* ── NOSSA EQUIPE (MODELO MR BASTOS COM RETRATOS OFICIAIS) ── */}
+      {/* ── NOSSA EQUIPE OFICIAL ── */}
       <div id="equipe" className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div>
@@ -369,91 +400,71 @@ export default function NossaAreaSection({
               Equipe Profissional
             </p>
             <h3 className="text-3xl md:text-4xl font-serif text-white leading-tight">
-              Conheça Nossa <span className="text-[#DFBA73]">Equipe</span>
+              Conheça Nossos <span className="text-[#DFBA73]">Profissionais</span>
             </h3>
           </div>
           <p className="text-gray-400 text-sm font-light max-w-md">
-            Profissionais dedicados a entregar alta precisão na tesoura, degradê impecável, barboterapia e visagismo sob medida em Serra - ES.
+            Escolha seu barbeiro favorito diretamente no AppBarber oficial ao selecionar data e horário.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-          {BARBERS.map((barber) => {
-            const isOwner = barber.role === "ADMIN";
-            return (
-              <article
-                key={barber.id}
-                className="group relative rounded-3xl overflow-hidden border border-white/10 bg-[#050608] md:hover:border-[#DFBA73]/50 transition-colors duration-300 shadow-2xl flex flex-col"
-                style={{
-                  contain: "layout paint",
-                  transform: "translate3d(0, 0, 0)",
-                  backfaceVisibility: "hidden",
-                }}
+        {/* Destaque visual da equipe trabalhando */}
+        <div className="relative rounded-3xl overflow-hidden border border-white/10 mb-8 h-64 sm:h-80 bg-[#050608]">
+          <img
+            src="/studio/pf-hero-1.jpg"
+            alt="Equipe Pedro Figueira Barbearia atendendo em Cuiabá"
+            className="w-full h-full object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#02050A] via-[#02050A]/30 to-transparent" />
+          <div className="absolute bottom-6 left-6 right-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest bg-[#DFBA73] text-black font-mono mb-2">
+                <Scissors className="w-3 h-3" /> Time Pedro Figueira
+              </span>
+              <h4 className="text-2xl sm:text-3xl font-serif text-white">
+                Especialistas em Degradê, Barba, Selagem & Química
+              </h4>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenBooking?.("Agendamento com Profissional")}
+              className="px-5 py-3 rounded-xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold text-xs uppercase tracking-wider font-mono cursor-pointer hover:brightness-110 transition-all shrink-0"
+            >
+              Escolher Profissional no AppBarber
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {TEAM_MEMBERS.map((member) => (
+            <div
+              key={member.id}
+              className="rounded-2xl border border-white/10 bg-[#050608] hover:border-[#DFBA73]/50 transition-colors p-5 flex flex-col justify-between gap-4 shadow-xl"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#DFBA73]/15 border border-[#DFBA73]/30 flex items-center justify-center text-[#DFBA73] font-serif font-bold text-lg">
+                    {member.name.charAt(0)}
+                  </div>
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#DFBA73] bg-[#DFBA73]/10 px-2.5 py-0.5 rounded-full border border-[#DFBA73]/25">
+                    {member.role}
+                  </span>
+                </div>
+                <h4 className="text-xl font-serif text-white">{member.name}</h4>
+                <p className="text-xs text-gray-300 font-light mt-1">{member.specialty}</p>
+                <p className="text-[11px] text-gray-500 font-mono mt-2">{member.unit}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenBooking?.(`Profissional: ${member.name}`)}
+                className="w-full py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-[#DFBA73] text-gray-200 hover:text-black border border-white/10 hover:border-[#DFBA73] text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer font-mono"
               >
-                <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#080A0E]">
-                  <img
-                    src={barber.avatar}
-                    alt={`${barber.name} - Noah Barber Studio`}
-                    width={720}
-                    height={960}
-                    loading="eager"
-                    decoding="async"
-                    className="w-full h-full object-cover object-top md:transition-transform md:duration-700 md:group-hover:scale-105"
-                    style={{
-                      transform: "translate3d(0, 0, 0)",
-                      backfaceVisibility: "hidden",
-                    }}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#050608] via-[#050608]/20 to-transparent pointer-events-none" />
-                  <div className="absolute top-4 left-4 z-10">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest backdrop-blur-md border font-mono ${
-                        isOwner
-                          ? "bg-gradient-to-r from-[#F5D799] to-[#DFBA73] text-black border-[#DFBA73]/50 shadow-lg shadow-[#DFBA73]/20"
-                          : "bg-[#050608]/80 text-[#DFBA73] border-[#DFBA73]/40"
-                      }`}
-                    >
-                      <Scissors className="w-3 h-3" />
-                      {isOwner ? "Master Barber & Fundador" : "Barbeiro Profissional"}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-6 flex-1 flex flex-col justify-between gap-4 -mt-6 relative z-10">
-                  <div>
-                    <h4 className="text-2xl font-serif text-white md:group-hover:text-[#F5D799] transition-colors">
-                      {barber.name}
-                    </h4>
-                    <p className="text-xs font-semibold text-[#DFBA73] mt-1 font-mono">
-                      {barber.specialty}
-                    </p>
-                    <p className="text-xs text-gray-300 font-light leading-relaxed mt-2.5">
-                      {barber.bio}
-                    </p>
-                  </div>
-
-                  {onSelectBarber ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectBarber(barber.id)}
-                      className="w-full py-3.5 px-4 rounded-xl bg-white/[0.04] hover:bg-[#DFBA73] text-gray-200 hover:text-black border border-white/10 hover:border-[#DFBA73] text-[11px] font-bold uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-colors duration-300 cursor-pointer font-mono shadow-md"
-                    >
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span>Agendar com {barber.name.split(" ")[0]}</span>
-                    </button>
-                  ) : (
-                    <a
-                      href="#servicos"
-                      className="w-full py-3.5 px-4 rounded-xl bg-white/[0.04] hover:bg-[#DFBA73] text-gray-200 hover:text-black border border-white/10 hover:border-[#DFBA73] text-[11px] font-bold uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-colors duration-300 cursor-pointer font-mono shadow-md"
-                    >
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span>Agendar Horário</span>
-                    </a>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Agendar</span>
+              </button>
+            </div>
+          ))}
         </div>
       </div>
     </section>

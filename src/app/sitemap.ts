@@ -1,7 +1,8 @@
 import { MetadataRoute } from 'next';
+import { BRAND_CONFIG } from '@/lib/pedro-figueira-config';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://barbearia-do-noah.vercel.app';
+  const baseUrl = BRAND_CONFIG.siteUrl;
 
   return [
     {
@@ -11,10 +12,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1.0,
     },
     {
-      url: `${baseUrl}/login`,
+      url: `${baseUrl}/politica-de-privacidade`,
       lastModified: new Date(),
       changeFrequency: 'monthly',
-      priority: 0.5,
+      priority: 0.6,
     },
   ];
 }

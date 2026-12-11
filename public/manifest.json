@@ -1,7 +1,7 @@
 {
-  "name": "Barbearia do Noah",
-  "short_name": "Noah Barber",
-  "description": "Atendimento exclusivo e individual na Barbearia do Noah. Cortes de alta precisão, barboterapia e ambiente reservado.",
+  "name": "Pedro Figueira Barbearia",
+  "short_name": "Pedro Figueira",
+  "description": "Pedro Figueira Barbearia em Cuiabá - MT. Duas unidades: Campos Elíseos e Pico do Amor. Cortes modernos, barba, planos mensais e agendamento via AppBarber.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -12,23 +12,23 @@
   "categories": ["lifestyle", "business"],
   "icons": [
     {
-      "src": "/icon.png?v=noah-2026-v3",
+      "src": "/icon.png?v=pf-2026-v1",
       "sizes": "32x32",
       "type": "image/png"
     },
     {
-      "src": "/apple-icon.png?v=noah-2026-v3",
+      "src": "/apple-icon.png?v=pf-2026-v1",
       "sizes": "180x180",
       "type": "image/png"
     },
     {
-      "src": "/icon-192.png?v=noah-2026-v3",
+      "src": "/icon-192.png?v=pf-2026-v1",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.png?v=noah-2026-v3",
+      "src": "/icon-512.png?v=pf-2026-v1",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

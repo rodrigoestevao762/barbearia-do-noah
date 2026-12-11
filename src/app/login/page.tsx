@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, ArrowRight, ChevronLeft, CheckCircle, X, Sparkles, Shield } from "lucide-react";
 import Link from "next/link";
-import LogoNoahBarber from "@/components/LogoLasBarber";
+import LogoPedroFigueira from "@/components/LogoPedroFigueira";
 
 export default function LoginPage() {
   const { data: session, status } = useSession();
@@ -143,15 +143,15 @@ export default function LoginPage() {
         >
           <div className="mb-8 text-center lg:text-left">
             <div className="flex items-center gap-4 justify-center lg:justify-start mb-5">
-              <LogoNoahBarber variant="emblem" size={54} />
+              <LogoPedroFigueira variant="emblem" size={54} />
               <div>
-                <span className="text-xl font-serif tracking-[0.2em] uppercase text-white block">NOAH BARBER STUDIO</span>
-                <span className="text-[10px] font-mono tracking-[0.25em] text-[#DFBA73] uppercase font-bold">NOAH FERREIRA</span>
+                <span className="text-xl font-serif tracking-[0.18em] uppercase text-white block">PEDRO FIGUEIRA</span>
+                <span className="text-[10px] font-mono tracking-[0.25em] text-[#DFBA73] uppercase font-bold">BARBEARIA · CUIABÁ - MT</span>
               </div>
             </div>
             <h1 className="text-3xl font-serif text-white tracking-wide uppercase mb-2">Acesso ao Painel</h1>
             <p className="text-gray-300 text-sm font-light leading-relaxed">
-              Área Exclusiva · Gestão do Studio e Painel VIP do Cliente.
+              Área Exclusiva · Gestão Pedro Figueira Barbearia (Unidades Campos Elíseos & Pico do Amor).
             </p>
           </div>
 
@@ -244,23 +244,23 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Coluna da Direita: Foto Real do Studio Privativo */}
+      {/* Coluna da Direita: Foto Real da Barbearia */}
       <div 
         className="hidden lg:block w-1/2 bg-cover bg-center relative"
-        style={{ backgroundImage: `url('/studio/login-studio.jpg')` }}
+        style={{ backgroundImage: `url('/studio/pf-hero-2.jpg')` }}
       >
-        <div className="absolute inset-0 bg-gradient-to-r from-[#050608] via-[#050608]/50 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#050608] via-[#050608]/55 to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#050608] via-transparent to-transparent" />
         
         <div className="absolute bottom-12 left-12 right-12 z-10 max-w-lg">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#DFBA73]/40 bg-black/70 text-[#F5D799] text-xs font-mono uppercase tracking-widest mb-3 shadow-md shadow-[#DFBA73]/10">
-            <Sparkles className="w-3.5 h-3.5 text-[#DFBA73]" /> Noah Ferreira & Adrian Santos • Noah Barber Studio
+            <Sparkles className="w-3.5 h-3.5 text-[#DFBA73]" /> Pedro Figueira Barbearia • Cuiabá - MT
           </div>
           <h2 className="text-3xl font-serif text-white leading-tight mb-3">
-            Atendimento 100% Privativo e Individualizado.
+            Duas Unidades de Alto Padrão ao Seu Alcance.
           </h2>
           <p className="text-gray-200 text-sm font-light leading-relaxed drop-shadow-md">
-            Espaço concebido para o homem contemporâneo. Controle total de agendamentos, clientes e faturamento em tempo real.
+            Campos Elíseos e Pico do Amor. Estrutura moderna, atendimento personalizado e excelência no cuidado masculino.
           </p>
         </div>
       </div>

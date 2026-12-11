@@ -10,7 +10,7 @@ export default function CookieConsentBanner() {
 
   useEffect(() => {
     try {
-      const consent = localStorage.getItem("noah_cookie_consent");
+      const consent = localStorage.getItem("pf_cookie_consent");
       if (!consent) {
         const timer = setTimeout(() => setShow(true), 1500);
         return () => clearTimeout(timer);
@@ -22,14 +22,14 @@ export default function CookieConsentBanner() {
 
   const handleAcceptAll = () => {
     try {
-      localStorage.setItem("noah_cookie_consent", "accepted");
+      localStorage.setItem("pf_cookie_consent", "accepted");
     } catch (_) {}
     setShow(false);
   };
 
   const handleAcceptNecessary = () => {
     try {
-      localStorage.setItem("noah_cookie_consent", "necessary");
+      localStorage.setItem("pf_cookie_consent", "necessary");
     } catch (_) {}
     setShow(false);
   };
@@ -64,7 +64,7 @@ export default function CookieConsentBanner() {
               </div>
 
               <p className="text-xs text-gray-300 leading-relaxed font-light">
-                Utilizamos cookies e tecnologias essenciais para garantir o funcionamento seguro do sistema de agendamentos, login e proteção dos seus dados pessoais no <strong>Noah Barber Studio</strong>, em conformidade com a <strong>LGPD (Lei 13.709/2018)</strong>. Seus dados nunca são comercializados.
+                Utilizamos cookies e tecnologias essenciais para garantir o funcionamento seguro e a melhor experiência de navegação no site da <strong>Pedro Figueira Barbearia</strong>, em conformidade com a <strong>LGPD (Lei 13.709/2018)</strong>. Seus dados nunca são comercializados.
               </p>
 
               <div className="pt-2 flex flex-wrap items-center gap-2.5">
