@@ -15,7 +15,7 @@ const playfair = Playfair_Display({
   subsets: ["latin"],
 });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://barbearia-do-noah.vercel.app";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://pedro-figueira-barbearia.vercel.app";
 
 export const viewport: Viewport = {
   width: "device-width",
