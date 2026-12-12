@@ -30,12 +30,12 @@ const MATRIZ_SERVICES = [
 ];
 
 const MATRIZ_BARBERS = [
-  { id: "barbeiro-pedro", name: "Pedro Figueira", email: "pedrofigueira@pedrofigueirabarbearia.com", phone: null, role: "ADMIN", commissionRate: 1.0 },
-  { id: "barbeiro-eric", name: "Eric", email: "eric@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
-  { id: "barbeiro-lucas", name: "Lucas", email: "lucas@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
-  { id: "barbeiro-tierry", name: "Tierry", email: "tierry@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
-  { id: "barbeiro-matheus", name: "Matheus", email: "matheus@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
-  { id: "barbeiro-gustavo", name: "Gustavo", email: "gustavo@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-pedro", name: "Pedro Figueira", email: "pedro_apcf@hotmail.com", phone: null, role: "ADMIN", commissionRate: 1.0 },
+  { id: "barbeiro-eric", name: "Eric Caio", email: "ericdbx13@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-lucas", name: "Lucas", email: "lucasmimosiano@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-tierry", name: "Tierry", email: "lucastierry088@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-matheus", name: "Matheus", email: "matheussilvasiqueira2@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-gustavo", name: "Gustavo", email: "gusstavomelo17@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },
 ];
 
 async function seed() {
@@ -50,9 +50,10 @@ async function seed() {
     });
 
     await prisma.user.upsert({
-      where: { email: b.email },
+      where: { id: b.id },
       update: {
         name: b.name,
+        email: b.email,
         phone: b.phone,
         role: b.role,
         password: pwd,
@@ -67,6 +68,13 @@ async function seed() {
       },
     });
   }
+
+  // Garante usuário único do sistema para atendimentos avulsos de balcão (sem poluir clientes cadastrados)
+  await prisma.user.upsert({
+    where: { id: "balcao-sistema" },
+    update: { name: "Cliente Balcão", role: "WALKIN", email: null, phone: null },
+    create: { id: "balcao-sistema", name: "Cliente Balcão", role: "WALKIN", email: null, phone: null },
+  });
 
   console.log("Seeding services...");
   for (const s of MATRIZ_SERVICES) {

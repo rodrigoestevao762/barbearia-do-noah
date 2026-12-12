@@ -73,6 +73,14 @@ export default function AgendaPage() {
   const [hasLunchDateOverride, setHasLunchDateOverride] = useState<boolean>(false);
   const [lunchBreakScope, setLunchBreakScope] = useState<"default" | "date">("default");
   const [earlyClosing, setEarlyClosing] = useState<string>("21:00");
+  const [upcomingDaysOff, setUpcomingDaysOff] = useState<string[]>([]);
+  const [futureOffStartDate, setFutureOffStartDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+  const [futureOffEndDate, setFutureOffEndDate] = useState<string>("");
+  const [isSavingFutureOff, setIsSavingFutureOff] = useState(false);
 
   const [isSavingLunch, setIsSavingLunch] = useState(false);
   const [isTogglingOwner, setIsTogglingOwner] = useState(false);
@@ -201,6 +209,7 @@ export default function AgendaPage() {
           setIsLunchBreakFixed(Boolean(target.isLunchBreakFixed));
           setHasLunchDateOverride(Boolean(target.hasLunchDateOverride));
           setLunchBreakScope(target.hasLunchDateOverride ? "date" : "default");
+          setUpcomingDaysOff(Array.isArray(target.upcomingDaysOff) ? target.upcomingDaysOff : []);
         }
       })
       .catch(() => {});
@@ -223,8 +232,12 @@ export default function AgendaPage() {
         }),
       });
       if (res.ok) {
+        const data = await res.json();
         if (targetBarberId === resolvedBarberId) {
           setIsOwnerAvailable(newStatus);
+        }
+        if (Array.isArray(data?.upcomingDaysOff) && targetBarberId === (isEmployee ? resolvedBarberId : controlledBarberId)) {
+          setUpcomingDaysOff(data.upcomingDaysOff);
         }
         if (isEmployee) {
           setToastMessage(
@@ -244,6 +257,95 @@ export default function AgendaPage() {
       console.error(e);
     } finally {
       setIsTogglingOwner(false);
+    }
+  };
+
+  const handleScheduleFutureOff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!futureOffStartDate) return;
+    setIsSavingFutureOff(true);
+
+    const start = new Date(`${futureOffStartDate}T12:00:00`);
+    const end = futureOffEndDate && futureOffEndDate >= futureOffStartDate
+      ? new Date(`${futureOffEndDate}T12:00:00`)
+      : start;
+
+    const datesList: string[] = [];
+    const cursor = new Date(start);
+    while (cursor <= end && datesList.length < 31) {
+      datesList.push(cursor.toISOString().slice(0, 10));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    const targetBarberId = isEmployee ? resolvedBarberId : controlledBarberId;
+    const targetBarber = getBarberById(targetBarberId);
+
+    try {
+      const res = await fetch("/api/barbers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barberId: targetBarberId,
+          isAvailable: false,
+          date: datesList[0],
+          dates: datesList,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.upcomingDaysOff)) {
+          setUpcomingDaysOff(data.upcomingDaysOff);
+        }
+        if (targetBarberId === resolvedBarberId && datesList.includes(selectedDate)) {
+          setIsOwnerAvailable(false);
+        }
+        setFutureOffEndDate("");
+        setToastMessage(
+          datesList.length > 1
+            ? `Folga futura agendada para ${targetBarber.name} (${datesList.length} dias)!`
+            : `Folga futura agendada para ${targetBarber.name} em ${datesList[0].split("-").reverse().join("/")}.`
+        );
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSavingFutureOff(false);
+    }
+  };
+
+  const handleCancelFutureOff = async (dateToCancel: string) => {
+    setIsSavingFutureOff(true);
+    const targetBarberId = isEmployee ? resolvedBarberId : controlledBarberId;
+    const targetBarber = getBarberById(targetBarberId);
+    try {
+      const res = await fetch("/api/barbers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barberId: targetBarberId,
+          isAvailable: true,
+          date: dateToCancel,
+          dates: [dateToCancel],
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.upcomingDaysOff)) {
+          setUpcomingDaysOff(data.upcomingDaysOff);
+        } else {
+          setUpcomingDaysOff((prev) => prev.filter((d) => d !== dateToCancel));
+        }
+        if (targetBarberId === resolvedBarberId && dateToCancel === selectedDate) {
+          setIsOwnerAvailable(true);
+        }
+        setToastMessage(
+          `Folga de ${dateToCancel.split("-").reverse().join("/")} cancelada para ${targetBarber.name}.`
+        );
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSavingFutureOff(false);
     }
   };
 
@@ -579,56 +681,146 @@ export default function AgendaPage() {
         </div>
       </div>
 
-      {/* CARD 1: STATUS DA MATRIZ / DISPONIBILIDADE NO SITE COM FOTO DO BARBEIRO */}
-      <div className="bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-xl relative overflow-hidden">
-        <div className="flex items-center gap-4">
-          <div className="relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shrink-0 shadow-md">
-            <Image
-              src={currentUserBarber.avatar}
-              alt={currentUserBarber.name}
-              fill
-              className="object-cover object-top"
-            />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#DFBA73]">
-                {isAdmin ? "STATUS DA UNIDADE MATRIZ (ABERTA OU FECHADA)" : "CONTROLE DE FOLGA INDIVIDUAL"}
-              </span>
+      {/* CARD 1: STATUS DA MATRIZ / DISPONIBILIDADE NO SITE + FOLGA FUTURA */}
+      <div className="bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 space-y-5 shadow-xl relative overflow-hidden">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <div className="relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shrink-0 shadow-md">
+              <Image
+                src={currentUserBarber.avatar}
+                alt={currentUserBarber.name}
+                fill
+                className="object-cover object-top"
+              />
             </div>
-            <h4 className="text-lg font-serif font-bold text-white mt-0.5">
-              {isAdmin
-                ? `Agenda Aberta ou Fechada (${currentUserBarber.name})`
-                : `Minha Folga / Disponibilidade no Site (${currentUserBarber.name})`}
-            </h4>
-            <p className="text-xs text-gray-400 font-light mt-0.5">
-              {isAdmin
-                ? (isOwnerAvailable
-                    ? "Matriz Aberta: Sua agenda está disponível para receber agendamentos online normalmente."
-                    : "Agenda Fechada: Sua agenda pessoal está bloqueada para a data selecionada acima.")
-                : (isOwnerAvailable
-                    ? "Você está DISPONÍVEL no site para receber agendamentos na data selecionada acima."
-                    : "Você marcou FOLGA para a data selecionada acima. Seu horário estará bloqueado no site, sem afetar os outros barbeiros da Matriz.")}
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#DFBA73]">
+                  {isAdmin ? "STATUS DA UNIDADE MATRIZ (ABERTA OU FECHADA)" : "CONTROLE DE FOLGA INDIVIDUAL"}
+                </span>
+              </div>
+              <h4 className="text-lg font-serif font-bold text-white mt-0.5">
+                {isAdmin
+                  ? `Agenda Aberta ou Fechada (${currentUserBarber.name})`
+                  : `Minha Folga / Disponibilidade no Site (${currentUserBarber.name})`}
+              </h4>
+              <p className="text-xs text-gray-400 font-light mt-0.5">
+                {isAdmin
+                  ? (isOwnerAvailable
+                      ? "Matriz Aberta: Sua agenda está disponível para receber agendamentos online normalmente."
+                      : "Agenda Fechada: Sua agenda pessoal está bloqueada para a data selecionada acima.")
+                  : (isOwnerAvailable
+                      ? "Você está DISPONÍVEL no site para receber agendamentos na data selecionada acima."
+                      : "Você marcou FOLGA para a data selecionada acima. Seu horário estará bloqueado no site, sem afetar os outros barbeiros da Matriz.")}
+              </p>
+            </div>
           </div>
+
+          <button
+            onClick={() => toggleOwnerAvailability()}
+            disabled={isTogglingOwner}
+            className={`px-5 py-3 rounded-2xl font-mono font-bold text-xs uppercase tracking-wider transition-all shrink-0 cursor-pointer border flex items-center gap-2 ${
+              isOwnerAvailable
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20"
+                : "bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"
+            }`}
+          >
+            <Power className="w-4 h-4" />
+            <span>
+              {isAdmin
+                ? (isOwnerAvailable ? "Minha Agenda Aberta" : "Minha Agenda Fechada")
+                : (isOwnerAvailable ? "🟢 DISPONÍVEL NO SITE" : "⏻ EM FOLGA NESTA DATA")}
+            </span>
+          </button>
         </div>
 
-        <button
-          onClick={() => toggleOwnerAvailability()}
-          disabled={isTogglingOwner}
-          className={`px-5 py-3 rounded-2xl font-mono font-bold text-xs uppercase tracking-wider transition-all shrink-0 cursor-pointer border flex items-center gap-2 ${
-            isOwnerAvailable
-              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20"
-              : "bg-red-500/20 border-red-500/30 text-red-300 hover:bg-red-500/30"
-          }`}
-        >
-          <Power className="w-4 h-4" />
-          <span>
-            {isAdmin
-              ? (isOwnerAvailable ? "Minha Agenda Aberta" : "Minha Agenda Fechada")
-              : (isOwnerAvailable ? "🟢 DISPONÍVEL NO SITE" : "⏻ EM FOLGA NESTA DATA")}
-          </span>
-        </button>
+        {/* PROGRAMAR FOLGA FUTURA (Sem precisar esperar chegar o dia) */}
+        <div className="pt-4 border-t border-white/10 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#DFBA73] flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" /> Programar Folga Futura ({isEmployee ? currentUserBarber.name.split(" ")[0] : currentControlledBarber.name})
+              </span>
+              <p className="text-[11px] text-gray-400 font-light mt-0.5">
+                Bloqueie dias futuros antecipadamente (sem precisar esperar chegar a data). {isAdmin ? "Selecione o barbeiro abaixo na aba de equipe ou aqui." : ""}
+              </p>
+            </div>
+
+            <form onSubmit={handleScheduleFutureOff} className="flex flex-wrap items-end gap-2">
+              {isAdmin && (
+                <div>
+                  <label className="block text-[9px] font-mono uppercase text-gray-400 mb-1">Profissional</label>
+                  <select
+                    value={controlledBarberId}
+                    onChange={(e) => setControlledBarberId(e.target.value)}
+                    className="bg-[#050608] border border-white/10 rounded-xl px-3 py-2 text-white text-xs font-mono outline-none focus:border-[#DFBA73] cursor-pointer"
+                  >
+                    {BARBERS.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[9px] font-mono uppercase text-gray-400 mb-1">Data da Folga</label>
+                <input
+                  type="date"
+                  required
+                  value={futureOffStartDate}
+                  onChange={(e) => setFutureOffStartDate(e.target.value)}
+                  className="bg-[#050608] border border-white/10 rounded-xl px-3 py-2 text-white text-xs font-mono outline-none focus:border-[#DFBA73] [&::-webkit-calendar-picker-indicator]:invert cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[9px] font-mono uppercase text-gray-400 mb-1">Até (opcional)</label>
+                <input
+                  type="date"
+                  min={futureOffStartDate}
+                  value={futureOffEndDate}
+                  onChange={(e) => setFutureOffEndDate(e.target.value)}
+                  className="bg-[#050608] border border-white/10 rounded-xl px-3 py-2 text-white text-xs font-mono outline-none focus:border-[#DFBA73] [&::-webkit-calendar-picker-indicator]:invert cursor-pointer"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSavingFutureOff || !futureOffStartDate}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold font-mono text-xs uppercase tracking-wider hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {isSavingFutureOff ? "Salvando..." : "+ Agendar Folga"}
+              </button>
+            </form>
+          </div>
+
+          {upcomingDaysOff.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[10px] font-mono uppercase text-gray-400 mr-1">
+                Folgas programadas:
+              </span>
+              {upcomingDaysOff.map((dStr) => (
+                <span
+                  key={dStr}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200 text-[11px] font-mono"
+                >
+                  <span>{dStr.split("-").reverse().join("/")}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCancelFutureOff(dStr)}
+                    disabled={isSavingFutureOff}
+                    title="Cancelar folga desta data"
+                    className="text-red-300 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* CARD 2: CONTROLE INDIVIDUAL DE ALMOÇO & EXPEDIENTE */}

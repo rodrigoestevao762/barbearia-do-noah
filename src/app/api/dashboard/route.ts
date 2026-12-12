@@ -177,9 +177,14 @@ export async function GET(req: Request) {
         }
       });
 
-      allDayAppointments = Array.from(map.values()).filter(
-        (a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir")
-      );
+      const normalizeAptUser = (a: any) =>
+        a?.clientName && (!a.user?.name || a.user?.role === "WALKIN" || a.userId === "balcao-sistema")
+          ? { ...a, user: { ...(a.user || {}), id: a.user?.id || "balcao-sistema", name: a.clientName } }
+          : a;
+
+      allDayAppointments = Array.from(map.values())
+        .map(normalizeAptUser)
+        .filter((a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir"));
 
       upcomingAppointments = await prisma.appointment.findMany({
         where: {
@@ -214,6 +219,11 @@ export async function GET(req: Request) {
       if (!upcomingMap.has(a.id)) upcomingMap.set(a.id, a);
     });
     upcomingAppointments = Array.from(upcomingMap.values())
+      .map((a: any) =>
+        a?.clientName && (!a.user?.name || a.user?.role === "WALKIN" || a.userId === "balcao-sistema")
+          ? { ...a, user: { ...(a.user || {}), id: a.user?.id || "balcao-sistema", name: a.clientName } }
+          : a
+      )
       .filter((a: any) => !a.id?.includes('almir') && !a.user?.name?.toLowerCase().includes('almir'))
       .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
       .slice(0, 30);

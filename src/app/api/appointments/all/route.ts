@@ -36,6 +36,11 @@ export async function GET() {
     dbApts.forEach((a) => map.set(a.id, a));
 
     const combined = Array.from(map.values())
+      .map((a: any) =>
+        a?.clientName && (!a.user?.name || a.user?.role === "WALKIN" || a.userId === "balcao-sistema")
+          ? { ...a, user: { ...(a.user || {}), id: a.user?.id || "balcao-sistema", name: a.clientName } }
+          : a
+      )
       .filter((a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir"))
       .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
 

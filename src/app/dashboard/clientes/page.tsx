@@ -11,9 +11,12 @@ export default async function ClientesPage() {
   // 1. Carrega todos os agendamentos para mapear histórico
   const allAppointments = getAllStoredAppointments();
 
-  // 2. Carrega usuários registrados no storage resiliente (role: CLIENT)
+  // 2. Carrega apenas usuários cadastrados (role: CLIENT), excluindo lançamentos avulsos de balcão
   const storedUsers = getAllStoredUsers().filter(
-    (u) => u.role === 'CLIENT' && !u.id.includes('almir') && !u.name.toLowerCase().includes('almir')
+    (u) =>
+      u.role === 'CLIENT' &&
+      u.id !== 'balcao-sistema' &&
+      Boolean(u.email || u.phone)
   );
 
   storedUsers.forEach((u) => {
@@ -36,14 +39,14 @@ export default async function ClientesPage() {
     const dbClients = await prisma.user.findMany({
       where: {
         role: 'CLIENT',
-        NOT: {
-          email: { contains: 'almir', mode: 'insensitive' },
-        },
+        id: { not: 'balcao-sistema' },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    dbClients.forEach((dbU) => {
+    dbClients
+      .filter((dbU) => Boolean(dbU.email || dbU.phone))
+      .forEach((dbU) => {
       const key = dbU.email?.toLowerCase().trim() || dbU.phone?.replace(/\D/g, "") || dbU.id;
       if (key) {
         const existing = clientsMap.get(key);
@@ -66,23 +69,22 @@ export default async function ClientesPage() {
     });
   } catch (_) {}
 
-  // 4. Integra agendamentos (Banco + Memória) para contabilizar visitas e histórico
+  // 4. Integra agendamentos SOMENTE para clientes cadastrados (nunca adiciona clientes avulsos de balcão)
   const aptsMap = new Map<string, any>();
   allAppointments.forEach((a) => aptsMap.set(a.id, a));
   dbAppointments.forEach((a) => aptsMap.set(a.id, a));
 
   Array.from(aptsMap.values()).forEach((apt) => {
-    if (!apt.user) return;
+    if (!apt.user || apt.user.id === "balcao-sistema" || apt.user.role === "WALKIN") return;
     const cleanPhone = apt.user.phone ? apt.user.phone.replace(/\D/g, "") : "";
     const email = apt.user.email ? apt.user.email.toLowerCase().trim() : "";
-    const key = email || cleanPhone || apt.user.id || apt.user.name;
+    const key = email || cleanPhone || apt.user.id;
 
     if (!key) return;
 
     let client = clientsMap.get(key);
     if (!client && cleanPhone) {
-      // Tenta achar por telefone em outro formato
-      for (const [k, c] of clientsMap.entries()) {
+      for (const [, c] of clientsMap.entries()) {
         if (c.phone && c.phone.replace(/\D/g, "") === cleanPhone) {
           client = c;
           break;
@@ -91,16 +93,8 @@ export default async function ClientesPage() {
     }
 
     if (!client) {
-      const aptDateStr = apt.date ? (apt.date instanceof Date ? apt.date.toISOString() : String(apt.date)) : new Date().toISOString();
-      client = {
-        id: apt.user.id || `c-${Date.now()}`,
-        name: apt.user.name || 'Cliente VIP',
-        email: apt.user.email || null,
-        phone: apt.user.phone || null,
-        createdAt: apt.createdAt ? (apt.createdAt instanceof Date ? apt.createdAt.toISOString() : String(apt.createdAt)) : aptDateStr,
-        totalAppointments: 0,
-      };
-      clientsMap.set(key, client);
+      // Não cria registro na aba Clientes para agendamentos de balcão sem cadastro oficial
+      return;
     }
 
     client.totalAppointments += 1;

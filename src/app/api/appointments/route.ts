@@ -130,16 +130,25 @@ export async function POST(req: Request) {
     const cleanPhone = rawPhone.replace(/\D/g, "");
     const formattedEmail = clientEmail ? clientEmail.trim().toLowerCase() : null;
     const finalPassword = clientPassword?.trim() || Math.random().toString(36).slice(-8);
+    const displayWalkInName = clientName?.trim() || "Cliente Balcão";
 
-    // 3. PERSISTÊNCIA GARANTIDA NO STORE RESILIENTE (Conta de Usuário + Agendamento)
-    // Garante que o cliente SEMPRE tenha conta criada e possa fazer login imediatamente
-    const persistentClient = upsertStoredUser({
-      name: clientName?.trim() || "Cliente VIP",
-      email: formattedEmail,
-      phone: cleanPhone || rawPhone,
-      password: finalPassword,
-      role: "CLIENT",
-    });
+    // 3. PERSISTÊNCIA GARANTIDA NO STORE RESILIENTE
+    // Clientes cadastrados (online): cria/atualiza conta oficial CLIENT.
+    // Clientes de balcão (isWalkIn): NÃO criam conta nem pesam o banco de clientes cadastrados.
+    const persistentClient = isWalkIn
+      ? {
+          id: "balcao-sistema",
+          name: displayWalkInName,
+          email: formattedEmail,
+          phone: cleanPhone || rawPhone || "",
+        }
+      : upsertStoredUser({
+          name: clientName?.trim() || "Cliente VIP",
+          email: formattedEmail,
+          phone: cleanPhone || rawPhone,
+          password: finalPassword,
+          role: "CLIENT",
+        });
 
     const storedAppointment = addStoredAppointment({
       date: appointmentDate.toISOString(),
@@ -153,7 +162,7 @@ export async function POST(req: Request) {
       user: {
         id: persistentClient.id,
         name: persistentClient.name,
-        phone: persistentClient.phone || rawPhone || "(65) 99237-8251",
+        phone: persistentClient.phone || rawPhone || (isWalkIn ? "" : "(65) 99237-8251"),
         email: persistentClient.email || formattedEmail || undefined,
       },
       status: appointmentStatus,
@@ -205,8 +214,7 @@ export async function POST(req: Request) {
         finalServiceId = newService.id;
       } catch (_) {}
 
-      // 4.3 Cria/Atualiza Usuário no Banco (sem nunca sobrescrever contas ADMIN/BARBER)
-      const hashedPassword = await bcrypt.hash(finalPassword, 10);
+      // 4.3 Cria/Atualiza Usuário no Banco (apenas clientes cadastrados; balcão reutiliza registro único sem pesar o banco)
       const existingDbClient = (formattedEmail || cleanPhone)
         ? await prisma.user.findFirst({
             where: {
@@ -219,27 +227,46 @@ export async function POST(req: Request) {
           })
         : null;
 
-      if (existingDbClient) {
-        dbClient = await prisma.user.update({
-          where: { id: existingDbClient.id },
-          data: {
-            name: persistentClient.name,
-            email: formattedEmail || existingDbClient.email,
-            phone: cleanPhone || existingDbClient.phone,
-            ...(!isWalkIn ? { password: hashedPassword } : {}),
-          },
-        });
+      if (isWalkIn) {
+        if (existingDbClient) {
+          dbClient = existingDbClient;
+        } else {
+          dbClient = await prisma.user.upsert({
+            where: { id: "balcao-sistema" },
+            update: {},
+            create: {
+              id: "balcao-sistema",
+              name: "Cliente Balcão",
+              role: "WALKIN",
+              email: null,
+              phone: null,
+            },
+          });
+        }
       } else {
-        dbClient = await prisma.user.create({
-          data: {
-            id: persistentClient.id,
-            name: persistentClient.name,
-            phone: cleanPhone || null,
-            email: formattedEmail || null,
-            password: hashedPassword,
-            role: "CLIENT",
-          },
-        });
+        const hashedPassword = await bcrypt.hash(finalPassword, 10);
+        if (existingDbClient) {
+          dbClient = await prisma.user.update({
+            where: { id: existingDbClient.id },
+            data: {
+              name: persistentClient.name,
+              email: formattedEmail || existingDbClient.email,
+              phone: cleanPhone || existingDbClient.phone,
+              password: hashedPassword,
+            },
+          });
+        } else {
+          dbClient = await prisma.user.create({
+            data: {
+              id: persistentClient.id,
+              name: persistentClient.name,
+              phone: cleanPhone || null,
+              email: formattedEmail || null,
+              password: hashedPassword,
+              role: "CLIENT",
+            },
+          });
+        }
       }
 
       // 4.4 Cria Agendamento no Banco
@@ -247,6 +274,7 @@ export async function POST(req: Request) {
         data: {
           id: storedAppointment.id,
           date: appointmentDate,
+          clientName: persistentClient.name,
           serviceId: finalServiceId,
           userId: dbClient.id,
           barberId: assignedBarber.id,
@@ -267,8 +295,8 @@ export async function POST(req: Request) {
       const displayDate = `${day}/${month}/${year}`;
       const displayTime = requestedBrazil.time;
 
-      // 5.1 Envia confirmação com credenciais de acesso VIP para o cliente
-      if (formattedEmail) {
+      // 5.1 Envia confirmação com credenciais de acesso VIP apenas para cliente cadastrado online
+      if (!isWalkIn && formattedEmail) {
         sendAppointmentConfirmationEmail({
           to: formattedEmail,
           clientName: persistentClient.name,
@@ -285,7 +313,7 @@ export async function POST(req: Request) {
       }
 
       // 5.2 Envia alerta imediato de novo agendamento para o Barbeiro escolhido / Gestor
-      const barberEmail = assignedBarber.email || "pedrofigueira@pedrofigueirabarbearia.com";
+      const barberEmail = assignedBarber.email || "pedro_apcf@hotmail.com";
       sendNewBookingNotificationToBarber({
         barberEmail,
         barberName: assignedBarber.name,

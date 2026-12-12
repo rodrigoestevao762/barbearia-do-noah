@@ -321,3 +321,42 @@ export async function setBarberLunchBreakTimeDB(
 
   return getBarberDayScheduleDB(barberId, cleanDate);
 }
+
+/**
+ * Lista todas as datas futuras (ou a partir de fromDateStr) marcadas como folga/fechamento para o barbeiro.
+ */
+export async function getUpcomingDaysOffDB(
+  barberId: string,
+  fromDateStr: string
+): Promise<string[]> {
+  const cleanFrom = (fromDateStr || "").substring(0, 10);
+  const dates = new Set<string>();
+  const isOwner = barberId === "barbeiro-pedro";
+
+  try {
+    const rows = await prisma.studioSchedule.findMany({
+      where: { isClosed: true },
+      select: { id: true },
+    });
+
+    for (const row of rows) {
+      if (isOwner) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(row.id) && row.id >= cleanFrom) {
+          dates.add(row.id);
+        }
+      } else {
+        const prefix = `${barberId}_`;
+        if (row.id.startsWith(prefix)) {
+          const d = row.id.slice(prefix.length);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= cleanFrom) {
+            dates.add(d);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("Aviso ao listar folgas futuras:", err);
+  }
+
+  return Array.from(dates).sort();
+}

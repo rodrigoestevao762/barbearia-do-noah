@@ -10,6 +10,7 @@ import {
   getBarberDayScheduleDB,
   setBarberOffDB,
   setBarberLunchBreakTimeDB,
+  getUpcomingDaysOffDB,
 } from "@/lib/studio-schedule";
 import { isBarberOff, setBarberOff } from "@/lib/barber-availability";
 import { getBrazilNow } from "@/lib/timezone";
@@ -22,8 +23,10 @@ export async function GET(req: Request) {
 
   const studioSchedule = await getDayScheduleDB(dateParam);
 
+  const todayBrazil = getBrazilNow().date;
   const barbersWithStatus = await Promise.all(
     BARBERS.map(async (b) => {
+      const upcomingDaysOff = await getUpcomingDaysOffDB(b.id, todayBrazil);
       if (b.isOwner) {
         return {
           ...b,
@@ -36,6 +39,7 @@ export async function GET(req: Request) {
           isLunchBreakFixed: studioSchedule.isLunchBreakFixed,
           hasLunchDateOverride: studioSchedule.hasLunchDateOverride,
           lunchBreakSlots: studioSchedule.lunchBreakSlots,
+          upcomingDaysOff,
           queryDate: dateParam,
         };
       }
@@ -53,6 +57,7 @@ export async function GET(req: Request) {
         isLunchBreakFixed: bSchedule.isLunchBreakFixed,
         hasLunchDateOverride: bSchedule.hasLunchDateOverride,
         lunchBreakSlots: bSchedule.lunchBreakSlots,
+        upcomingDaysOff,
         queryDate: dateParam,
       };
     })
@@ -79,21 +84,31 @@ export async function PATCH(req: Request) {
       barberId: requestedBarberId,
       isAvailable,
       date,
+      dates,
       earlyClosingTime,
       lunchBreakTime,
       lunchBreakScope,
     } = body;
-    const targetDate = (date || getBrazilNow().date).substring(0, 10);
+    const todayBrazil = getBrazilNow().date;
+    const targetDate = (date || todayBrazil).substring(0, 10);
+    const targetDates: string[] = Array.isArray(dates) && dates.length > 0
+      ? dates
+          .map((d: any) => String(d).substring(0, 10))
+          .filter((d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+          .slice(0, 62)
+      : [targetDate];
 
-    // Barbeiros funcionários controlam apenas sua própria folga e pausa de almoço
+    // Barbeiros funcionários controlam apenas sua própria folga (hoje ou futura) e pausa de almoço
     if (!isOwner) {
       const barberId = userBarberId || BARBERS.find((b) => b.email === session?.user?.email)?.id || "barbeiro-eric";
       const barberInfo = getBarberById(barberId);
 
       if (typeof isAvailable === "boolean") {
         const isOff = !isAvailable;
-        setBarberOff(barberId, targetDate, isOff);
-        await setBarberOffDB(barberId, targetDate, isOff);
+        for (const dStr of targetDates) {
+          setBarberOff(barberId, dStr, isOff);
+          await setBarberOffDB(barberId, dStr, isOff);
+        }
       }
 
       if (lunchBreakTime !== undefined) {
@@ -103,17 +118,22 @@ export async function PATCH(req: Request) {
 
       const schedule = await getBarberDayScheduleDB(barberId, targetDate);
       const isOff = isBarberOff(barberId, targetDate) || schedule.isClosed;
+      const upcomingDaysOff = await getUpcomingDaysOffDB(barberId, todayBrazil);
 
       return NextResponse.json({
         success: true,
         barberId,
         date: targetDate,
+        dates: targetDates,
         isAvailable: !isOff,
         isDateClosed: isOff,
         isDayOff: isOff,
         lunchBreakTime: schedule.lunchBreakTime,
+        upcomingDaysOff,
         message: isOff
-          ? `Folga confirmada para ${barberInfo.name} no dia ${targetDate.split("-").reverse().join("/")}. A barbearia permanecerá aberta normalmente.`
+          ? targetDates.length > 1
+            ? `Folga programada para ${barberInfo.name} em ${targetDates.length} datas.`
+            : `Folga confirmada para ${barberInfo.name} no dia ${targetDate.split("-").reverse().join("/")}. A barbearia permanecerá aberta normalmente.`
           : `${barberInfo.name} disponível para atendimentos no dia ${targetDate.split("-").reverse().join("/")}.`,
       });
     }
@@ -123,8 +143,10 @@ export async function PATCH(req: Request) {
 
     if (!isOwnerBarberId(barberId)) {
       if (typeof isAvailable === "boolean") {
-        setBarberOff(barberId, targetDate, !isAvailable);
-        await setBarberOffDB(barberId, targetDate, !isAvailable);
+        for (const dStr of targetDates) {
+          setBarberOff(barberId, dStr, !isAvailable);
+          await setBarberOffDB(barberId, dStr, !isAvailable);
+        }
       }
       if (lunchBreakTime !== undefined) {
         const scope = lunchBreakScope === "date" ? "date" : "default";
@@ -132,7 +154,9 @@ export async function PATCH(req: Request) {
       }
     } else {
       if (typeof isAvailable === "boolean") {
-        await setDateClosedDB(targetDate, !isAvailable);
+        for (const dStr of targetDates) {
+          await setDateClosedDB(dStr, !isAvailable);
+        }
       }
       if (earlyClosingTime !== undefined) {
         await setEarlyClosingTimeDB(targetDate, earlyClosingTime || null);
@@ -144,11 +168,13 @@ export async function PATCH(req: Request) {
     }
 
     const schedule = await getDayScheduleDB(targetDate);
+    const upcomingDaysOff = await getUpcomingDaysOffDB(barberId, todayBrazil);
 
     return NextResponse.json({
       success: true,
       barberId,
       date: targetDate,
+      dates: targetDates,
       isAvailable: !schedule.isClosed,
       isDateClosed: schedule.isClosed,
       earlyClosingTime: schedule.earlyClosingTime,
@@ -157,6 +183,7 @@ export async function PATCH(req: Request) {
       isLunchBreakFixed: schedule.isLunchBreakFixed,
       hasLunchDateOverride: schedule.hasLunchDateOverride,
       lunchBreakSlots: schedule.lunchBreakSlots,
+      upcomingDaysOff,
       message: schedule.isClosed
         ? `Unidade Matriz marcada como FECHADA para o dia ${targetDate.split("-").reverse().join("/")}. Os demais dias permanecem normais.`
         : `Escala da Unidade Matriz atualizada com sucesso em ${targetDate.split("-").reverse().join("/")}.`,

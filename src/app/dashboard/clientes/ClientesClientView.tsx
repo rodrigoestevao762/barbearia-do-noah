@@ -46,7 +46,7 @@ export default function ClientesClientView({ initialClients }: { initialClients:
             Base de Contas de Clientes
           </h2>
           <p className="text-gray-400 text-xs sm:text-sm mt-1.5 font-light">
-            Acompanhe o cadastro, contatos de WhatsApp e histórico de agendamentos de cada cliente do estúdio.
+            Exibe exclusivamente os clientes que se cadastraram pelo agendamento online (atendimentos avulsos de balcão não são salvos aqui).
           </p>
         </div>
 

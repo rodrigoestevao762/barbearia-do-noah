@@ -44,6 +44,7 @@ model Appointment {
   id            String   @id @default(cuid())
   date          DateTime
   status        String   @default("PENDING") // PENDING, CONFIRMED, COMPLETED, CANCELLED
+  clientName    String?  // Nome exibido na agenda para atendimentos de balcão (sem criar registro na tabela User)
   userId        String
   user          User     @relation(fields: [userId], references: [id])
   serviceId     String

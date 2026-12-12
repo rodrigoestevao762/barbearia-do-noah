@@ -208,7 +208,7 @@ export const COMBOS_AND_PLANS = [
 
 export const TEAM_MEMBERS = [
   { id: "barbeiro-pedro", name: "Pedro Figueira", role: "Gestor & Master Barber", specialty: "Cortes Clássicos, Modernos & Gestão", unit: "Unidade Matriz · Campos Elíseos" },
-  { id: "barbeiro-eric", name: "Eric", role: "Barbeiro Profissional", specialty: "Cortes Modernos, Degradê & Navalha", unit: "Unidade Matriz · Campos Elíseos" },
+  { id: "barbeiro-eric", name: "Eric Caio", role: "Barbeiro Profissional", specialty: "Cortes Modernos, Degradê & Navalha", unit: "Unidade Matriz · Campos Elíseos" },
   { id: "barbeiro-lucas", name: "Lucas", role: "Barbeiro Profissional", specialty: "Cortes Contemporâneos, Visagismo & Estilo", unit: "Unidade Matriz · Campos Elíseos" },
   { id: "barbeiro-tierry", name: "Tierry", role: "Barbeiro Profissional", specialty: "Degradê na Navalha, Barboterapia & Alinhamento", unit: "Unidade Matriz · Campos Elíseos" },
   { id: "barbeiro-matheus", name: "Matheus", role: "Barbeiro Profissional", specialty: "Degradê, Barba na Navalha & Acabamento Fino", unit: "Unidade Matriz · Campos Elíseos" },

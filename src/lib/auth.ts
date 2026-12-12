@@ -9,19 +9,22 @@ export const AUTH_SECRET = process.env.NEXTAUTH_SECRET || "super-secret-pedro-fi
 const DEFAULT_BARBER_HASH = "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO"; // "123"
 
 // Contas Oficiais da Unidade Matriz (Pedro Figueira = Gestor + 5 Barbeiros)
-const OFFICIAL_BARBERS_ACCOUNTS = BARBERS.map((barber) => ({
-  id: barber.id,
-  email: barber.email,
-  phone: barber.phone,
-  phoneAliases: barber.isOwner
-    ? ["65992378251", "5565992378251", "992378251", "6599237-8251", "(65) 99237-8251"]
-    : [],
-  usernameAliases: barber.aliases || [barber.name.toLowerCase()],
-  name: barber.name,
-  role: barber.role,
-  barberId: barber.id,
-  passwordHash: DEFAULT_BARBER_HASH,
-}));
+const OFFICIAL_BARBERS_ACCOUNTS = BARBERS.map((barber) => {
+  const digits = barber.phone.replace(/\D/g, "");
+  const local = digits.startsWith("55") ? digits.slice(2) : digits;
+  const last9 = local.slice(-9);
+  return {
+    id: barber.id,
+    email: barber.email,
+    phone: barber.phone,
+    phoneAliases: [digits, local, last9, barber.phoneDisplay].filter(Boolean),
+    usernameAliases: barber.aliases || [barber.name.toLowerCase()],
+    name: barber.name,
+    role: barber.role,
+    barberId: barber.id,
+    passwordHash: DEFAULT_BARBER_HASH,
+  };
+});
 
 export const authOptions: NextAuthOptions = {
   secret: AUTH_SECRET,

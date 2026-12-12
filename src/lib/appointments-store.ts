@@ -125,10 +125,10 @@ export function addStoredAppointment(aptData: Partial<StoredAppointment>): Store
     barber: { id: barber.id, name: barber.name, phone: barber.phone, role: barber.role },
     service: { id: service.id, name: service.name, price: service.price, duration: service.duration },
     user: aptData.user || {
-      id: `u-${Date.now()}`,
-      name: "Cliente VIP",
+      id: "balcao-sistema",
+      name: "Cliente Balcão",
       phone: "(65) 99237-8251",
-      email: "cliente@pedrofigueirabarbearia.com",
+      email: "balcao@sistema.local",
     },
     paymentMethod: aptData.paymentMethod || "PIX",
     durationSpent: aptData.durationSpent,

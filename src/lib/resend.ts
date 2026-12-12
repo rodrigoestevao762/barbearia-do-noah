@@ -193,7 +193,7 @@ export async function sendNewBookingNotificationToBarber({
   appointmentTime: string;
   paymentMethod: string;
 }) {
-  const recipient = to || barberEmail || "pedrofigueira@pedrofigueirabarbearia.com";
+  const recipient = to || barberEmail || "pedro_apcf@hotmail.com";
   if (!resend) {
     console.warn("⚠️ RESEND_API_KEY não configurada. Simulação de notificação para barbeiro:", recipient);
     return { success: true, simulated: true };
