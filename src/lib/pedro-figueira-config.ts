@@ -46,7 +46,7 @@ export const UNITS: UnitInfo[] = [
     mapsUrl:
       "https://www.google.com/maps/search/?api=1&query=Pedro+Figueira+Barbearia+Av+General+Mello+2602+Campos+Eliseos+Cuiaba+MT",
     image: "/studio/pf-campos-fachada.jpg",
-    badge: "Agendamento AppBarber",
+    badge: "Agendamento Online · Unidade Matriz",
     hours: [
       { dia: "Segunda, Quarta, Quinta e Sexta", hora: "08:00 – 19:00" },
       { dia: "Terça-Feira", hora: "08:00 – 19:00 · 20:00 – 21:00" },
@@ -70,7 +70,7 @@ export const UNITS: UnitInfo[] = [
     mapsUrl:
       "https://www.google.com/maps/search/?api=1&query=Pedro+Figueira+Barbearia+Av+General+Melo+1527+Pico+do+Amor+Cuiaba+MT",
     image: "/studio/pf-pico-fachada.jpg",
-    badge: "Estacionamento Exclusivo",
+    badge: "Estacionamento Exclusivo · Agendamento WhatsApp",
     hours: [
       { dia: "Segunda a Sexta", hora: "08:00 – 19:00" },
       { dia: "Sábado", hora: "08:00 – 18:30" },
@@ -113,7 +113,7 @@ export const SERVICES_HIGHLIGHT = [
     img: "/studio/pf-hero-2.jpg",
   },
   {
-    id: "plano-4-corte-barba",
+    id: "plano-4-corte-4-barba",
     title: "Plano 4 Cortes + 4 Barbas",
     price: "R$ 240",
     duration: "Assinatura 30 dias",
@@ -153,7 +153,7 @@ export const COMBOS_AND_PLANS = [
     name: "Plano 4 Cortes e 4 Barbas / Mês",
     price: "R$ 240",
     duration: "60 min",
-    desc: "1 atendimento por semana (válido por 30 dias / opções Seg a Qui no AppBarber).",
+    desc: "1 atendimento por semana (válido por 30 dias · segunda a quinta-feira).",
     badge: "Mais Econômico",
   },
   {
@@ -207,11 +207,10 @@ export const COMBOS_AND_PLANS = [
 ];
 
 export const TEAM_MEMBERS = [
-  { id: "pedro", name: "Pedro", role: "Fundador & Master Barber", specialty: "Cortes Clássicos, Modernos & Gestão", unit: "Pedro Figueira Barbearia" },
-  { id: "figueira", name: "Figueira", role: "Barbeiro Especialista", specialty: "Corte social, barba, selagem etc", unit: "Unidade Campos Elíseos" },
-  { id: "eric", name: "Eric", role: "Barbeiro Profissional", specialty: "Degradê, cortes modernos e acabamento", unit: "Unidade Campos Elíseos" },
-  { id: "gustavo", name: "Gustavo Barbeiro", role: "Barbeiro Profissional", specialty: "Corte masculino, social e barba", unit: "Unidade Campos Elíseos" },
-  { id: "henrique", name: "Henrique Barbeiro", role: "Barbeiro Profissional", specialty: "Cortes precisos e barboterapia", unit: "Unidade Campos Elíseos" },
-  { id: "lucas", name: "Lucas", role: "Barbeiro Profissional", specialty: "Cortes contemporâneos e visagismo", unit: "Unidade Campos Elíseos" },
-  { id: "tierri", name: "Tierri", role: "Barbeiro Profissional", specialty: "Degradê na navalha e alinhamento", unit: "Unidade Campos Elíseos" },
+  { id: "barbeiro-pedro", name: "Pedro Figueira", role: "Gestor & Master Barber", specialty: "Cortes Clássicos, Modernos & Gestão", unit: "Unidade Matriz · Campos Elíseos" },
+  { id: "barbeiro-eric", name: "Eric", role: "Barbeiro Profissional", specialty: "Cortes Modernos, Degradê & Navalha", unit: "Unidade Matriz · Campos Elíseos" },
+  { id: "barbeiro-lucas", name: "Lucas", role: "Barbeiro Profissional", specialty: "Cortes Contemporâneos, Visagismo & Estilo", unit: "Unidade Matriz · Campos Elíseos" },
+  { id: "barbeiro-tierry", name: "Tierry", role: "Barbeiro Profissional", specialty: "Degradê na Navalha, Barboterapia & Alinhamento", unit: "Unidade Matriz · Campos Elíseos" },
+  { id: "barbeiro-matheus", name: "Matheus", role: "Barbeiro Profissional", specialty: "Degradê, Barba na Navalha & Acabamento Fino", unit: "Unidade Matriz · Campos Elíseos" },
+  { id: "barbeiro-gustavo", name: "Gustavo", role: "Barbeiro Profissional", specialty: "Corte Masculino, Social, Freestyle & Barba", unit: "Unidade Matriz · Campos Elíseos" },
 ];

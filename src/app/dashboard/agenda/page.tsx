@@ -22,7 +22,7 @@ import {
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
-import { BARBERS, BarberData, BARBER_COMMISSION_RATE } from "@/lib/barbers";
+import { BARBERS, BarberData, OWNER_BARBER_ID, getBarberById, isOwnerBarberId, computeAppointmentSplit } from "@/lib/barbers";
 import { OFFICIAL_SERVICES, ServiceItem } from "@/lib/services";
 import { getDisplayTime } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";
@@ -33,9 +33,13 @@ export default function AgendaPage() {
   const { data: session } = useSession();
   const userRole = (session?.user as any)?.role || "ADMIN";
   const userEmail = session?.user?.email?.toLowerCase();
-  const userBarberId = (session?.user as any)?.barberId;
-  const isAdrian = userEmail === "adriansantos@gmail.com" || userBarberId === "barbeiro-adrian" || userRole === "BARBER";
-  const isAdmin = !isAdrian && userRole === "ADMIN";
+  const userBarberId = (session?.user as any)?.barberId as string | undefined;
+  const isEmployee = userRole === "BARBER" || (Boolean(userBarberId) && !isOwnerBarberId(userBarberId));
+  const isAdmin = !isEmployee && userRole === "ADMIN";
+  const resolvedBarberId = isEmployee
+    ? (userBarberId && BARBERS.some((b) => b.id === userBarberId) ? userBarberId : BARBERS[1].id)
+    : OWNER_BARBER_ID;
+  const currentUserBarber = getBarberById(resolvedBarberId);
 
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,27 +52,27 @@ export default function AgendaPage() {
     const day = String(d.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
   });
-  const [selectedBarberFilter, setSelectedBarberFilter] = useState<string>(() => (isAdrian ? "barbeiro-adrian" : "all"));
+  const [selectedBarberFilter, setSelectedBarberFilter] = useState<string>(() => (isEmployee ? resolvedBarberId : "all"));
 
   // Barbeiro selecionado para controle de almoço & expediente
-  const [controlledBarberId, setControlledBarberId] = useState<string>(() => (isAdrian ? "barbeiro-adrian" : "barbeiro-noah"));
+  const [controlledBarberId, setControlledBarberId] = useState<string>(() => resolvedBarberId);
 
   useEffect(() => {
-    if (isAdrian) {
-      setSelectedBarberFilter("barbeiro-adrian");
-      setControlledBarberId("barbeiro-adrian");
-      setNewBarberId("barbeiro-adrian");
+    if (isEmployee) {
+      setSelectedBarberFilter(resolvedBarberId);
+      setControlledBarberId(resolvedBarberId);
+      setNewBarberId(resolvedBarberId);
     }
-  }, [isAdrian]);
+  }, [isEmployee, resolvedBarberId]);
 
-  // Disponibilidade do Dono (Noah Ferreira) ou individual de Adrian no site
+  // Disponibilidade do Gestor (Pedro Figueira) ou individual do barbeiro no site
   const [isOwnerAvailable, setIsOwnerAvailable] = useState(true);
   const [lunchBreak, setLunchBreak] = useState<string | null>(null);
   const [defaultLunchBreak, setDefaultLunchBreak] = useState<string | null>(null);
   const [isLunchBreakFixed, setIsLunchBreakFixed] = useState<boolean>(false);
   const [hasLunchDateOverride, setHasLunchDateOverride] = useState<boolean>(false);
   const [lunchBreakScope, setLunchBreakScope] = useState<"default" | "date">("default");
-  const [earlyClosing, setEarlyClosing] = useState<string>("20:00");
+  const [earlyClosing, setEarlyClosing] = useState<string>("21:00");
 
   const [isSavingLunch, setIsSavingLunch] = useState(false);
   const [isTogglingOwner, setIsTogglingOwner] = useState(false);
@@ -86,7 +90,7 @@ export default function AgendaPage() {
   const [newClientEmail, setNewClientEmail] = useState("");
   const [newClientPhone, setNewClientPhone] = useState("");
   const [newServiceId, setNewServiceId] = useState(OFFICIAL_SERVICES[0].id);
-  const [newBarberId, setNewBarberId] = useState("barbeiro-noah");
+  const [newBarberId, setNewBarberId] = useState<string>(OWNER_BARBER_ID);
   const [newTime, setNewTime] = useState("10:00");
   const [modalAvailableTimes, setModalAvailableTimes] = useState<string[]>([]);
   const [isLoadingModalTimes, setIsLoadingModalTimes] = useState(false);
@@ -100,7 +104,7 @@ export default function AgendaPage() {
   useEffect(() => {
     if (!isModalOpen || !selectedDate) return;
     setIsLoadingModalTimes(true);
-    fetch(`/api/appointments/available?date=${selectedDate}&barberId=${newBarberId || "barbeiro-noah"}&serviceId=${encodeURIComponent(newServiceId || "")}&t=${Date.now()}`, { cache: "no-store" })
+    fetch(`/api/appointments/available?date=${selectedDate}&barberId=${newBarberId || OWNER_BARBER_ID}&serviceId=${encodeURIComponent(newServiceId || "")}&t=${Date.now()}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         const times: string[] = Array.isArray(data?.availableTimes) ? data.availableTimes : [];
@@ -115,7 +119,7 @@ export default function AgendaPage() {
   const [editingApt, setEditingApt] = useState<any | null>(null);
   const [editDate, setEditDate] = useState("");
   const [editTime, setEditTime] = useState("");
-  const [editBarberId, setEditBarberId] = useState("barbeiro-noah");
+  const [editBarberId, setEditBarberId] = useState<string>(OWNER_BARBER_ID);
   const [editServiceId, setEditServiceId] = useState("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editSuccessMsg, setEditSuccessMsg] = useState("");
@@ -128,17 +132,17 @@ export default function AgendaPage() {
   const [isProcessingCancel, setIsProcessingCancel] = useState(false);
 
   const getCancelMessage = (apt: any, preset: "imprevisto" | "ajuste" | "cliente") => {
-    const barberName = BARBERS.find((b) => b.id === apt.barberId)?.name.split(" ")[0] || "Noah";
+    const barberName = getBarberById(apt.barberId).name.split(" ")[0];
     const aptTime = getDisplayTime(apt.date);
     const aptDate = apt.date ? apt.date.substring(0, 10).split("-").reverse().join("/") : selectedDate.split("-").reverse().join("/");
     const clientName = apt.user?.name || "Cliente";
 
     if (preset === "imprevisto") {
-      return `Olá, ${clientName}! Sou o ${barberName} da Noah Barber Studio. Tive um imprevisto urgente hoje e precisei cancelar o seu horário das ${aptTime} (${aptDate}). Peço sinceras desculpas pelo ocorrido! Poderíamos reagendar para um outro horário ou dia que fique bom para você?`;
+      return `Olá, ${clientName}! Sou o ${barberName} da Pedro Figueira Barbearia (Unidade Matriz). Tive um imprevisto urgente hoje e precisei cancelar o seu horário das ${aptTime} (${aptDate}). Peço sinceras desculpas pelo ocorrido! Poderíamos reagendar para um outro horário ou dia que fique bom para você?`;
     } else if (preset === "ajuste") {
-      return `Olá, ${clientName}! Informamos que seu horário das ${aptTime} (${aptDate}) na Noah Barber Studio precisou ser cancelado para ajuste da nossa escala de atendimento. O horário já está liberado caso queira remarcar pelo site ou por aqui!`;
+      return `Olá, ${clientName}! Informamos que seu horário das ${aptTime} (${aptDate}) na Pedro Figueira Barbearia (Unidade Matriz) precisou ser cancelado para ajuste da nossa escala de atendimento. O horário já está liberado caso queira remarcar pelo site ou por aqui!`;
     } else {
-      return `Olá, ${clientName}! Confirmamos o cancelamento do seu agendamento no Noah Barber Studio para o dia ${aptDate} às ${aptTime}. Estamos à disposição para quando desejar agendar um novo atendimento!`;
+      return `Olá, ${clientName}! Confirmamos o cancelamento do seu agendamento na Pedro Figueira Barbearia (Unidade Matriz) para o dia ${aptDate} às ${aptTime}. Estamos à disposição para quando desejar agendar um novo atendimento!`;
     }
   };
 
@@ -182,16 +186,16 @@ export default function AgendaPage() {
       .then((data) => {
         const list = Array.isArray(data) ? data : data?.barbers || [];
         const studioOwner = list.find((b: any) =>
-          isAdrian ? b.id === "barbeiro-adrian" : (b.id === "barbeiro-noah" || b.id === "barbeiro-dono")
+          isEmployee ? b.id === resolvedBarberId : isOwnerBarberId(b.id)
         );
         if (studioOwner) {
           setIsOwnerAvailable(studioOwner.isAvailable !== false);
-          setEarlyClosing(studioOwner.earlyClosingTime || "20:00");
         }
 
-        const targetBarberId = isAdrian ? "barbeiro-adrian" : controlledBarberId;
-        const target = list.find((b: any) => b.id === targetBarberId || (!isAdrian && targetBarberId === "barbeiro-noah" && b.id === "barbeiro-dono"));
+        const targetBarberId = isEmployee ? resolvedBarberId : controlledBarberId;
+        const target = list.find((b: any) => b.id === targetBarberId || (!isEmployee && isOwnerBarberId(targetBarberId) && isOwnerBarberId(b.id)));
         if (target) {
+          setEarlyClosing(target.earlyClosingTime || "21:00");
           setLunchBreak(target.lunchBreakTime || null);
           setDefaultLunchBreak(target.defaultLunchBreakTime || null);
           setIsLunchBreakFixed(Boolean(target.isLunchBreakFixed));
@@ -200,13 +204,14 @@ export default function AgendaPage() {
         }
       })
       .catch(() => {});
-  }, [selectedDate, controlledBarberId, isAdrian]);
+  }, [selectedDate, controlledBarberId, isEmployee, resolvedBarberId]);
 
-  const toggleOwnerAvailability = async () => {
+  const toggleOwnerAvailability = async (overrideBarberId?: string) => {
     setIsTogglingOwner(true);
+    const targetBarberId = overrideBarberId || resolvedBarberId;
+    const targetBarber = getBarberById(targetBarberId);
     const newStatus = !isOwnerAvailable;
     const formattedDate = selectedDate.split("-").reverse().join("/");
-    const targetBarberId = isAdrian ? "barbeiro-adrian" : "barbeiro-noah";
     try {
       const res = await fetch("/api/barbers", {
         method: "PATCH",
@@ -218,18 +223,20 @@ export default function AgendaPage() {
         }),
       });
       if (res.ok) {
-        setIsOwnerAvailable(newStatus);
-        if (isAdrian) {
+        if (targetBarberId === resolvedBarberId) {
+          setIsOwnerAvailable(newStatus);
+        }
+        if (isEmployee) {
           setToastMessage(
             newStatus
-              ? `Adrian Santos agora está DISPONÍVEL NO SITE em ${formattedDate}.`
-              : `Adrian Santos agora está EM FOLGA (NÃO ATENDERÁ) em ${formattedDate}. O estúdio permanecerá aberto com Noah.`
+              ? `${currentUserBarber.name} agora está DISPONÍVEL NO SITE em ${formattedDate}.`
+              : `${currentUserBarber.name} agora está EM FOLGA (NÃO ATENDERÁ) em ${formattedDate}. Os demais barbeiros da Matriz permanecem disponíveis.`
           );
         } else {
           setToastMessage(
             newStatus
-              ? `Noah Ferreira (Dono) agora está DISPONÍVEL NO SITE em ${formattedDate}.`
-              : `Noah Ferreira (Dono) agora está EM FOLGA (OCULTO NO SITE) em ${formattedDate}.`
+              ? `${targetBarber.name}${targetBarber.isOwner ? " (Gestor)" : ""} agora está DISPONÍVEL NO SITE em ${formattedDate}.`
+              : `${targetBarber.name}${targetBarber.isOwner ? " (Gestor)" : ""} agora está EM FOLGA (OCULTO NO SITE) em ${formattedDate}.`
           );
         }
       }
@@ -241,9 +248,8 @@ export default function AgendaPage() {
   };
 
   const handleSetLunchBreak = async (time: string | null, scope: "default" | "date" = lunchBreakScope) => {
-    const formattedDate = selectedDate.split("-").reverse().join("/");
     setIsSavingLunch(true);
-    const targetBarberId = isAdrian ? "barbeiro-adrian" : controlledBarberId;
+    const targetBarberId = isEmployee ? resolvedBarberId : controlledBarberId;
     try {
       const res = await fetch("/api/barbers", {
         method: "PATCH",
@@ -263,7 +269,7 @@ export default function AgendaPage() {
         setHasLunchDateOverride(Boolean(data.hasLunchDateOverride));
         setLunchBreakScope(scope);
 
-        const barberName = BARBERS.find((b) => b.id === targetBarberId)?.name || (isAdrian ? "Adrian Santos" : "Noah");
+        const barberName = getBarberById(targetBarberId).name;
         setToastMessage(
           time
             ? `Pausa para almoço (${time}) configurada para ${barberName}.`
@@ -286,10 +292,10 @@ export default function AgendaPage() {
         body: JSON.stringify({
           barberId: controlledBarberId,
           date: selectedDate,
-          earlyClosingTime: time === "20:00" ? null : time,
+          earlyClosingTime: time === "21:00" ? null : time,
         }),
       });
-      setToastMessage(`Horário de encerramento ajustado para ${time} no dia selecionado.`);
+      setToastMessage(`Horário de encerramento ajustado para ${time} no dia selecionado (${getBarberById(controlledBarberId).name}).`);
     } catch (e) {
       console.error(e);
     }
@@ -343,10 +349,10 @@ export default function AgendaPage() {
         setToastMessage("Reagendamento aprovado com sucesso!");
         fetchAgenda();
         if (apt.user?.phone) {
-          const barberName = BARBERS.find((b) => b.id === apt.barberId)?.name || "Noah Ferreira";
+          const barberName = getBarberById(apt.barberId).name;
           const newDateFormatted = apt.requestedDate ? apt.requestedDate.substring(0, 10).split("-").reverse().join("/") : "";
           const newTimeFormatted = apt.requestedDate ? getDisplayTime(apt.requestedDate) : "";
-          const msg = `Olá, ${apt.user.name}! Aqui é o ${barberName} do Noah Barber Studio. Sua solicitação de reagendamento para o dia ${newDateFormatted} às ${newTimeFormatted} foi APROVADA com sucesso! Seu horário já está garantido. Te aguardo no estúdio!`;
+          const msg = `Olá, ${apt.user.name}! Aqui é o ${barberName} da Pedro Figueira Barbearia (Unidade Matriz). Sua solicitação de reagendamento para o dia ${newDateFormatted} às ${newTimeFormatted} foi APROVADA com sucesso! Seu horário já está garantido. Te aguardo na barbearia!`;
           const digits = apt.user.phone.replace(/\D/g, "");
           const clean = digits.startsWith("55") ? digits : `55${digits}`;
           window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, "_blank");
@@ -369,10 +375,10 @@ export default function AgendaPage() {
         setToastMessage("Solicitação de reagendamento recusada. Horário original mantido.");
         fetchAgenda();
         if (apt.user?.phone) {
-          const barberName = BARBERS.find((b) => b.id === apt.barberId)?.name || "Noah Ferreira";
+          const barberName = getBarberById(apt.barberId).name;
           const originalDate = apt.date ? apt.date.substring(0, 10).split("-").reverse().join("/") : "";
           const originalTime = getDisplayTime(apt.date);
-          const msg = `Olá, ${apt.user.name}! Aqui é o ${barberName} do Noah Barber Studio. Infelizmente não consegui liberar o novo horário solicitado para reagendamento. Seu horário original para o dia ${originalDate} às ${originalTime} continua ATIVO e confirmado! Se precisar de outro dia, me avise por aqui!`;
+          const msg = `Olá, ${apt.user.name}! Aqui é o ${barberName} da Pedro Figueira Barbearia (Unidade Matriz). Infelizmente não consegui liberar o novo horário solicitado para reagendamento. Seu horário original para o dia ${originalDate} às ${originalTime} continua ATIVO e confirmado! Se precisar de outro dia, me avise por aqui!`;
           const digits = apt.user.phone.replace(/\D/g, "");
           const clean = digits.startsWith("55") ? digits : `55${digits}`;
           window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, "_blank");
@@ -388,7 +394,7 @@ export default function AgendaPage() {
     const dayStr = apt.date ? apt.date.substring(0, 10) : selectedDate;
     setEditDate(dayStr);
     setEditTime(getDisplayTime(apt.date));
-    setEditBarberId(apt.barberId || "barbeiro-noah");
+    setEditBarberId(apt.barberId || OWNER_BARBER_ID);
     setEditServiceId(apt.service?.id || OFFICIAL_SERVICES[0].id);
     setEditSuccessMsg("");
     setEditErrorMsg("");
@@ -449,7 +455,7 @@ export default function AgendaPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           serviceId: newServiceId,
-          barberId: newBarberId || "barbeiro-noah",
+          barberId: newBarberId || OWNER_BARBER_ID,
           date: fullDate,
           clientName: newClientName.trim() || "Cliente Balcão",
           clientEmail: newClientEmail.trim().toLowerCase() || null,
@@ -491,7 +497,7 @@ export default function AgendaPage() {
         </div>
       )}
 
-      {/* HEADER PADRÃO LAS BARBER STUDIO COM IDENTIDADE NOAH BARBER STUDIO */}
+      {/* HEADER — PEDRO FIGUEIRA BARBEARIA UNIDADE MATRIZ */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-white/10">
         <div>
           <div className="flex items-center gap-2 mb-2">
@@ -521,10 +527,10 @@ export default function AgendaPage() {
         <div className="flex flex-wrap items-center gap-3">
           {/* Filter Pills */}
           {isAdmin ? (
-            <div className="flex items-center bg-[#080A0E] border border-white/10 rounded-2xl p-1">
+            <div className="flex items-center flex-wrap gap-1 bg-[#080A0E] border border-white/10 rounded-2xl p-1">
               <button
                 onClick={() => setSelectedBarberFilter("all")}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
                   selectedBarberFilter === "all"
                     ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
                     : "text-gray-400 hover:text-white"
@@ -532,30 +538,23 @@ export default function AgendaPage() {
               >
                 Todos
               </button>
-              <button
-                onClick={() => setSelectedBarberFilter("barbeiro-noah")}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
-                  selectedBarberFilter === "barbeiro-noah"
-                    ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
-                    : "text-gray-400 hover:text-white"
-                }`}
-              >
-                Noah
-              </button>
-              <button
-                onClick={() => setSelectedBarberFilter("barbeiro-adrian")}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
-                  selectedBarberFilter === "barbeiro-adrian"
-                    ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
-                    : "text-gray-400 hover:text-white"
-                }`}
-              >
-                Adrian
-              </button>
+              {BARBERS.map((barber) => (
+                <button
+                  key={barber.id}
+                  onClick={() => setSelectedBarberFilter(barber.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
+                    selectedBarberFilter === barber.id
+                      ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
+                      : "text-gray-400 hover:text-white"
+                  }`}
+                >
+                  {barber.name.split(" ")[0]}
+                </button>
+              ))}
             </div>
           ) : (
             <div className="flex items-center bg-[#080A0E] border border-white/10 rounded-2xl px-3.5 py-1.5">
-              <span className="text-xs font-mono font-bold text-[#DFBA73]">✂️ Adrian Santos</span>
+              <span className="text-xs font-mono font-bold text-[#DFBA73]">✂️ {currentUserBarber.name}</span>
             </div>
           )}
 
@@ -580,13 +579,13 @@ export default function AgendaPage() {
         </div>
       </div>
 
-      {/* CARD 1: STATUS DO STUDIO / DISPONIBILIDADE NO SITE COM FOTO DO BARBEIRO */}
+      {/* CARD 1: STATUS DA MATRIZ / DISPONIBILIDADE NO SITE COM FOTO DO BARBEIRO */}
       <div className="bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-xl relative overflow-hidden">
         <div className="flex items-center gap-4">
           <div className="relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shrink-0 shadow-md">
             <Image
-              src={isAdmin ? "/barbers/noah-ferreira.jpg" : "/barbers/adrian-santos-v2.jpg"}
-              alt={isAdmin ? "Noah Ferreira" : "Adrian Santos"}
+              src={currentUserBarber.avatar}
+              alt={currentUserBarber.name}
               fill
               className="object-cover object-top"
             />
@@ -594,28 +593,28 @@ export default function AgendaPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#DFBA73]">
-                {isAdmin ? "STATUS DO STUDIO (ABERTO OU FECHADO)" : "CONTROLE DE FOLGA INDIVIDUAL"}
+                {isAdmin ? "STATUS DA UNIDADE MATRIZ (ABERTA OU FECHADA)" : "CONTROLE DE FOLGA INDIVIDUAL"}
               </span>
             </div>
             <h4 className="text-lg font-serif font-bold text-white mt-0.5">
-              {isAdmin 
-                ? "Studio Aberto ou Fechado (Noah Ferreira)" 
-                : "Minha Folga / Disponibilidade no Site (Adrian Santos)"}
+              {isAdmin
+                ? `Agenda Aberta ou Fechada (${currentUserBarber.name})`
+                : `Minha Folga / Disponibilidade no Site (${currentUserBarber.name})`}
             </h4>
             <p className="text-xs text-gray-400 font-light mt-0.5">
-              {isAdmin 
+              {isAdmin
                 ? (isOwnerAvailable
-                    ? "Studio Aberto: O estúdio está aberto e recebendo agendamentos online normalmente."
-                    : "Studio Fechado: O estúdio está fechado para a data selecionada acima.")
+                    ? "Matriz Aberta: Sua agenda está disponível para receber agendamentos online normalmente."
+                    : "Agenda Fechada: Sua agenda pessoal está bloqueada para a data selecionada acima.")
                 : (isOwnerAvailable
                     ? "Você está DISPONÍVEL no site para receber agendamentos na data selecionada acima."
-                    : "Você marcou FOLGA para a data selecionada acima. Seu horário estará bloqueado no site, sem afetar o Noah.")}
+                    : "Você marcou FOLGA para a data selecionada acima. Seu horário estará bloqueado no site, sem afetar os outros barbeiros da Matriz.")}
             </p>
           </div>
         </div>
 
         <button
-          onClick={toggleOwnerAvailability}
+          onClick={() => toggleOwnerAvailability()}
           disabled={isTogglingOwner}
           className={`px-5 py-3 rounded-2xl font-mono font-bold text-xs uppercase tracking-wider transition-all shrink-0 cursor-pointer border flex items-center gap-2 ${
             isOwnerAvailable
@@ -625,8 +624,8 @@ export default function AgendaPage() {
         >
           <Power className="w-4 h-4" />
           <span>
-            {isAdmin 
-              ? (isOwnerAvailable ? "Studio Aberto" : "Studio Fechado")
+            {isAdmin
+              ? (isOwnerAvailable ? "Minha Agenda Aberta" : "Minha Agenda Fechada")
               : (isOwnerAvailable ? "🟢 DISPONÍVEL NO SITE" : "⏻ EM FOLGA NESTA DATA")}
           </span>
         </button>
@@ -642,8 +641,8 @@ export default function AgendaPage() {
               </span>
             </div>
             <p className="text-xs text-gray-400 font-light mt-1">
-              {isAdmin 
-                ? "Controle individual de intervalo de almoço e expediente para cada barbeiro." 
+              {isAdmin
+                ? "Controle individual de intervalo de almoço e expediente para cada barbeiro da Unidade Matriz."
                 : "Defina o horário da sua pausa para almoço para bloquear novos agendamentos neste intervalo."}
             </p>
           </div>
@@ -651,37 +650,29 @@ export default function AgendaPage() {
           {isAdmin && (
             <div className="flex flex-wrap items-center gap-3">
               {/* Profissional Selection Chips */}
-              <div className="flex items-center bg-[#050608] border border-white/10 rounded-2xl p-1">
-                <button
-                  onClick={() => setControlledBarberId("barbeiro-noah")}
-                  className={`px-3 py-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    controlledBarberId === "barbeiro-noah"
-                      ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
-                      : "text-gray-400 hover:text-white"
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full ${controlledBarberId === "barbeiro-noah" ? "bg-black" : "bg-[#DFBA73]"}`} />
-                  <span>Noah</span>
-                </button>
-                <button
-                  onClick={() => setControlledBarberId("barbeiro-adrian")}
-                  className={`px-3 py-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    controlledBarberId === "barbeiro-adrian"
-                      ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
-                      : "text-gray-400 hover:text-white"
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full ${controlledBarberId === "barbeiro-adrian" ? "bg-black" : "bg-emerald-400"}`} />
-                  <span>Adrian</span>
-                </button>
+              <div className="flex items-center flex-wrap gap-1 bg-[#050608] border border-white/10 rounded-2xl p-1">
+                {BARBERS.map((barber) => (
+                  <button
+                    key={barber.id}
+                    onClick={() => setControlledBarberId(barber.id)}
+                    className={`px-3 py-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      controlledBarberId === barber.id
+                        ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
+                        : "text-gray-400 hover:text-white"
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${controlledBarberId === barber.id ? "bg-black" : barber.isOwner ? "bg-[#DFBA73]" : "bg-emerald-400"}`} />
+                    <span>{barber.name.split(" ")[0]}</span>
+                  </button>
+                ))}
               </div>
 
               {/* Fechar Só Hoje */}
               <button
-                onClick={() => toggleOwnerAvailability()}
+                onClick={() => toggleOwnerAvailability(controlledBarberId)}
                 className="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 font-mono text-xs font-semibold cursor-pointer"
               >
-                Fechar Só Hoje
+                Folga Hoje ({currentControlledBarber.name.split(" ")[0]})
               </button>
 
               {/* Sair antes */}
@@ -692,7 +683,8 @@ export default function AgendaPage() {
                   onChange={(e) => handleSetEarlyClosing(e.target.value)}
                   className="bg-transparent text-white text-xs font-mono outline-none cursor-pointer"
                 >
-                  <option value="20:00" className="bg-[#080A0E] text-white">Normal (20h)</option>
+                  <option value="21:00" className="bg-[#080A0E] text-white">Normal</option>
+                  <option value="20:00" className="bg-[#080A0E] text-white">20:00</option>
                   <option value="19:00" className="bg-[#080A0E] text-white">19:00</option>
                   <option value="18:00" className="bg-[#080A0E] text-white">18:00</option>
                   <option value="17:00" className="bg-[#080A0E] text-white">17:00</option>
@@ -711,7 +703,7 @@ export default function AgendaPage() {
             <div className="flex items-center gap-3">
               <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-[#DFBA73] shrink-0 shadow-md">
                 <Image
-                  src={currentControlledBarber.id === "barbeiro-adrian" ? "/barbers/adrian-santos-v2.jpg" : "/barbers/noah-ferreira.jpg"}
+                  src={currentControlledBarber.avatar}
                   alt={currentControlledBarber.name}
                   fill
                   className="object-cover object-top"
@@ -721,7 +713,7 @@ export default function AgendaPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <h5 className="text-sm font-serif font-bold text-white">Pausa para Almoço</h5>
                   <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#DFBA73]/20 text-[#F5D799] border border-[#DFBA73]/30">
-                    {currentControlledBarber.name.toUpperCase()} {currentControlledBarber.isOwner ? "(DONO · 55%)" : "(FUNCIONÁRIO · 45%)"}
+                    {currentControlledBarber.name.toUpperCase()} {currentControlledBarber.isOwner ? "(GESTOR · 100%)" : "(48% GERAL · 40% QUÍMICA)"}
                   </span>
                   <span className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded ${lunchBreak ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" : "bg-white/5 text-gray-400"}`}>
                     {lunchBreak ? `PAUSA: ${lunchBreak}` : "SEM PAUSA CONFIGURADA"}
@@ -921,10 +913,12 @@ export default function AgendaPage() {
           <div className="grid gap-3.5">
             {appointments.map((apt) => {
               const aptTime = getDisplayTime(apt.date);
-              const cutPrice = Number(apt.service?.price || 0);
-              const isAdrian = apt.barberId === "barbeiro-adrian";
-              const commissionValue = isAdrian ? Math.round(cutPrice * 0.45 * 100) / 100 : cutPrice;
-              const barberAttendant = BARBERS.find((b) => b.id === apt.barberId) || BARBERS[0];
+              const split = computeAppointmentSplit(apt);
+              const cutPrice = split.gross;
+              const commissionValue = split.barberShare;
+              const ratePct = Math.round(split.rate * 100);
+              const barberAttendant = getBarberById(apt.barberId);
+              const isEmp = !barberAttendant.isOwner;
 
               return (
                 <div
@@ -958,9 +952,9 @@ export default function AgendaPage() {
                         <span className="text-white font-mono font-bold">R$ {cutPrice.toFixed(2)}</span>
                         <span>•</span>
                         <span className="text-[#DFBA73] font-mono font-semibold">
-                          {isAdrian
-                            ? `Comissão Adrian: R$ ${commissionValue.toFixed(2)} (45%)`
-                            : `Atendimento Dono: R$ ${cutPrice.toFixed(2)}`}
+                          {isEmp
+                            ? `Comissão ${barberAttendant.name.split(" ")[0]}: R$ ${commissionValue.toFixed(2)} (${ratePct}%${split.hasChemical ? " · Química" : ""})`
+                            : `Atendimento Gestor (100%): R$ ${cutPrice.toFixed(2)}`}
                         </span>
                       </div>
 
@@ -1000,7 +994,7 @@ export default function AgendaPage() {
                     {apt.user?.phone && (
                       <a
                         href={`https://wa.me/55${apt.user.phone.replace(/\D/g, "")}?text=${encodeURIComponent(
-                          `Olá, ${apt.user.name}! Sou o ${barberAttendant.name.split(" ")[0]} da Noah Barber Studio. Confirmando seu horário para hoje às ${aptTime}!`
+                          `Olá, ${apt.user.name}! Sou o ${barberAttendant.name.split(" ")[0]} da Pedro Figueira Barbearia (Unidade Matriz). Confirmando seu horário para hoje às ${aptTime}!`
                         )}`}
                         target="_blank"
                         rel="noreferrer"
@@ -1146,13 +1140,13 @@ export default function AgendaPage() {
                     >
                       {BARBERS.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.name} {b.isOwner ? "(Dono)" : ""}
+                          {b.name} {b.isOwner ? "(Gestor)" : "(48% Geral · 40% Química)"}
                         </option>
                       ))}
                     </select>
                   ) : (
                     <div className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2 text-[#DFBA73] font-mono text-xs font-semibold">
-                      ✂️ Adrian Santos (Você)
+                      ✂️ {currentUserBarber.name} (Você)
                     </div>
                   )}
                 </div>
@@ -1256,13 +1250,13 @@ export default function AgendaPage() {
                     >
                       {BARBERS.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.name} {b.isOwner ? "(Dono · 55%)" : "(Funcionário · 45%)"}
+                          {b.name} {b.isOwner ? "(Gestor · 100%)" : "(48% Geral · 40% Química)"}
                         </option>
                       ))}
                     </select>
                   ) : (
                     <div className="w-full bg-[#050608] border border-white/10 rounded-xl px-3 py-2 text-[#DFBA73] font-mono text-xs font-semibold">
-                      ✂️ Adrian Santos (Você)
+                      ✂️ {currentUserBarber.name} (Você)
                     </div>
                   )}
                 </div>

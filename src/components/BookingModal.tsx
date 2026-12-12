@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import Image from "next/image";
-import { BARBERS, BarberData } from "@/lib/barbers";
+import { BARBERS, BarberData, OWNER_BARBER_ID } from "@/lib/barbers";
 import { OFFICIAL_SERVICES, ServiceItem } from "@/lib/services";
 import { checkDayStatus } from "@/lib/holidays";
 
@@ -185,7 +185,7 @@ export default function BookingModal({
       hour12: false,
     });
 
-    const barberId = selectedBarber?.id || "barbeiro-noah";
+    const barberId = selectedBarber?.id || OWNER_BARBER_ID;
     const serviceParam = selectedService?.id ? `&serviceId=${encodeURIComponent(selectedService.id)}` : "";
     fetch(`/api/appointments/available?date=${selectedDate}&barberId=${barberId}${serviceParam}&t=${Date.now()}`, { cache: "no-store" })
       .then((res) => res.json())
@@ -286,7 +286,7 @@ export default function BookingModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           serviceId: selectedService.id,
-          barberId: selectedBarber?.id || "barbeiro-noah",
+          barberId: selectedBarber?.id || OWNER_BARBER_ID,
           date: fullDate,
           clientName: clientName.trim(),
           clientEmail: clientEmail.trim().toLowerCase(),
@@ -362,8 +362,8 @@ export default function BookingModal({
   };
 
   const dateFormatted = selectedDate ? selectedDate.split("-").reverse().join("/") : "";
-  const whatsappMsg = `Olá! Acabei de agendar um ${selectedService?.name || "serviço"} (R$ ${selectedService?.price}) no Noah Barber Studio com ${selectedBarber?.name || "Noah Ferreira"} para o dia ${dateFormatted} às ${selectedTime}.\n\nMeus dados:\nNome: ${clientName}\nE-mail: ${clientEmail}\nWhatsApp: ${clientPhone}\nForma de Pagamento: ${paymentMethod}\n\nPoderia me confirmar?`;
-  const whatsappUrl = `https://wa.me/${selectedBarber?.phone || "5527992693638"}?text=${encodeURIComponent(whatsappMsg)}`;
+  const whatsappMsg = `Olá! Acabei de agendar ${selectedService?.name || "serviço"} (R$ ${selectedService?.price}) na Pedro Figueira Barbearia (Unidade Matriz · Campos Elíseos) com ${selectedBarber?.name || "Pedro Figueira"} para o dia ${dateFormatted} às ${selectedTime}.\n\nMeus dados:\nNome: ${clientName}\nE-mail: ${clientEmail}\nWhatsApp: ${clientPhone}\nForma de Pagamento: ${paymentMethod}\n\nPoderia me confirmar?`;
+  const whatsappUrl = `https://wa.me/${selectedBarber?.phone || "5565992378251"}?text=${encodeURIComponent(whatsappMsg)}`;
 
   // CRÍTICO: Se o modal NÃO estiver aberto ou não estiver montado no browser, NÃO RENDERIZA NADA!
   if (!isOpen) return null;
@@ -399,19 +399,19 @@ export default function BookingModal({
         {/* Header do Modal com Logo e Botão Fechar */}
         <div className="flex justify-between items-center pb-3 sm:pb-4 border-b border-white/10 shrink-0 relative z-10">
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-[#DFBA73]/50 shrink-0 shadow-lg shadow-[#DFBA73]/20">
+            <div className="relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-[#DFBA73]/50 shrink-0 shadow-lg shadow-[#DFBA73]/20 bg-[#050608]">
               <Image
-                src="/brand/logo-square-512.png"
-                alt="Noah Barber Studio"
+                src="/brand/pedro-figueira-logo.jpg"
+                alt="Pedro Figueira Barbearia"
                 fill
-                className="object-cover"
+                className="object-contain p-0.5"
                 priority
               />
             </div>
             <div>
               <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#DFBA73] font-mono font-bold flex items-center gap-1.5">
                 <Crown className="w-3 h-3 text-[#DFBA73]" />
-                Atendimento Privativo 1 a 1
+                Unidade Matriz · Campos Elíseos
               </p>
               <h2 className="text-lg sm:text-2xl font-serif text-white tracking-tight">
                 Agendamento Online
@@ -626,21 +626,21 @@ export default function BookingModal({
                 </motion.div>
               )}
 
-              {/* STEP 2: ATENDIMENTO EXCLUSIVO COM NOAH FERREIRA */}
+              {/* STEP 2: ESCOLHA DO BARBEIRO DA UNIDADE MATRIZ */}
               {step === 2 && (
                 <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-5">
                   <div className="flex justify-between items-baseline border-b border-white/5 pb-2">
                     <p className="text-[#DFBA73] text-xs uppercase tracking-widest font-mono font-bold flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5" />
-                      Passo 2: Barbeiro Responsável
+                      Passo 2: Barbeiro da Matriz
                     </p>
                     <span className="text-xs text-gray-400 font-light">
-                      Ritual: <strong className="text-white">{selectedService?.name} (R$ {selectedService?.price})</strong>
+                      Serviço: <strong className="text-white">{selectedService?.name} (R$ {selectedService?.price})</strong>
                     </span>
                   </div>
 
                   <p className="text-xs text-gray-300 font-light leading-relaxed">
-                    Escolha o profissional de sua preferência para seu atendimento exclusivo no estúdio:
+                    Escolha o profissional da <strong className="text-white">Unidade Matriz (Av. General Mello, 2602 — Campos Elíseos)</strong>:
                   </p>
 
                   <div className="space-y-3">
@@ -677,7 +677,7 @@ export default function BookingModal({
                               <div className="flex items-center gap-2 flex-wrap">
                                 <h4 className="text-base sm:text-lg font-serif font-bold text-white">{barber.name}</h4>
                                 <span className="text-[9px] sm:text-[10px] bg-gradient-to-r from-[#F5D799] to-[#DFBA73] text-black px-2.5 py-0.5 rounded-full font-bold uppercase font-mono tracking-wider">
-                                  {barber.role === "ADMIN" ? "Master Barber & Fundador" : "Barbeiro Profissional"}
+                                  {barber.isOwner ? "Gestor & Barbeiro" : "Barbeiro · Matriz"}
                                 </span>
                               </div>
                               <p className="text-xs text-[#F5D799] font-medium font-mono">
@@ -939,7 +939,7 @@ export default function BookingModal({
                           <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-xs space-y-2.5">
                             <div className="flex items-center gap-1.5 font-bold text-red-200">
                               <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-                              <span>{dayClosedInfo.isBarberOff ? "Barbeiro em Folga na Data" : "Estúdio Fechado"}</span>
+                              <span>{dayClosedInfo.isBarberOff ? "Barbeiro em Folga na Data" : "Barbearia Fechada"}</span>
                             </div>
                             <p className="leading-relaxed">
                               {dayClosedInfo.reason || "Não funcionamos aos domingos."}
@@ -1001,7 +1001,7 @@ export default function BookingModal({
                     {/* Forma de Pagamento */}
                     <div className="pt-2 border-t border-white/5 space-y-2">
                       <label className="text-xs font-mono uppercase tracking-widest text-[#DFBA73] font-bold flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5" /> Forma de Pagamento no Estúdio *
+                        <CreditCard className="w-3.5 h-3.5" /> Forma de Pagamento na Barbearia *
                       </label>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {[

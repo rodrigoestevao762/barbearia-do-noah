@@ -3,94 +3,90 @@ const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
 
-const NOAH_SERVICES = [
-  { id: "combo-black", name: "Combo Black: Corte + Barba + Sobrancelha + Pigmentação", description: "Experiência definitiva VIP com corte, barba na navalha com toalha quente, pigmentação e sobrancelha.", price: 140, duration: 60 },
-  { id: "corte-barba", name: "Corte & Barba", description: "Harmonização facial com corte sob medida e barba esculpida na navalha com toalha aquecida.", price: 85, duration: 45 },
-  { id: "barboterapia-limpeza", name: "Barboterapia + Limpeza de Pele", description: "Barba na toalha aquecida associada a uma limpeza facial profunda com vapor de ozônio.", price: 90, duration: 45 },
-  { id: "corte", name: "Corte Masculino", description: "Corte moderno ou clássico com técnica milimétrica na tesoura e máquina, acabamento e styling.", price: 45, duration: 30 },
-  { id: "barba", name: "Barba", description: "Alinhamento, simetria e desenho cirúrgico da barba com toalha aquecida e navalha.", price: 45, duration: 30 },
-  { id: "pezinho", name: "Pezinho (Acabamento Capilar)", description: "Alinhamento das linhas da nuca, laterais e contorno do cabelo com lâmina descartável.", price: 20, duration: 20 },
-  { id: "sobrancelha", name: "Sobrancelha", description: "Limpeza e alinhamento masculino na lâmina mantendo a naturalidade.", price: 20, duration: 10 },
-  { id: "pigmentacao", name: "Pigmentação", description: "Preenchimento e definição estética de falhas na barba ou cabelo com visual marcante.", price: 40, duration: 30 },
-  { id: "limpeza-pele-ozonio", name: "Limpeza de Pele + Ozônio", description: "Tratamento facial com vapor de ozônio e higienização profunda para renovar a pele.", price: 65, duration: 30 },
-  { id: "remocao-pelos", name: "Remoção de Pelos Nariz / Ouvido", description: "Remoção higiênica e indolor com cera morna hipoalergênica.", price: 40, duration: 15 },
-  { id: "selagem-corte-hidratacao", name: "Selagem + Corte + Hidratação", description: "Alinhamento capilar térmico para redução de frizz, acompanhado de corte refinado.", price: 150, duration: 90 },
-  { id: "luzes-corte-hidratacao", name: "Luzes + Corte + Hidratação", description: "Clareamento sob medida para valorizar as texturas do corte com hidratação restauradora.", price: 155, duration: 60 },
-  { id: "platinado-corte-hidratacao", name: "Platinado + Corte + Hidratação", description: "Descoloração global até o tom platinado desejado com corte e reconstrução.", price: 220, duration: 60 },
-  { id: "plano-4-servicos", name: "Plano 4 Serviços (30 Dias)", description: "Pacote de 4 atendimentos no mês para manter cabelo ou barba impecáveis toda semana.", price: 155, duration: 30 },
-  { id: "combo-6-servicos", name: "Combo 6 Serviços (30 Dias)", description: "Assinatura completa de 6 atendimentos no mês com máxima prioridade de agenda.", price: 220, duration: 45 },
+const MATRIZ_SERVICES = [
+  { id: "corte", name: "Corte Masculino", description: "Corte social, degradê ou navalhado com acabamento preciso e lavagem.", price: 45, duration: 40 },
+  { id: "barba", name: "Barba", description: "Alinhamento, navalha e toalha quente com hidratação.", price: 35, duration: 40 },
+  { id: "corte-barba", name: "Corte & Barba", description: "Combo completo de corte masculino + barba alinhada na navalha.", price: 75, duration: 60 },
+  { id: "corte-sobrancelha", name: "Corte & Sobrancelha", description: "Corte masculino acompanhado de alinhamento da sobrancelha na navalha.", price: 55, duration: 45 },
+  { id: "barba-pigmentacao", name: "Barba e Pigmentação", description: "Modelagem da barba com pigmentação para cobertura de falhas.", price: 65, duration: 50 },
+  { id: "corte-pigmentacao", name: "Corte e Pigmentação", description: "Corte masculino estilizado com acabamento em pigmentação.", price: 70, duration: 50 },
+  { id: "pezinho", name: "Pezinho do Cabelo", description: "Acabamento limpo nos contornos da nuca e laterais.", price: 20, duration: 40 },
+  { id: "sobrancelha-navalha", name: "Sobrancelha Navalha", description: "Alinhamento rápido e preciso das sobrancelhas com lâmina.", price: 20, duration: 40 },
+  { id: "sobrancelha-cera", name: "Sobrancelha com Cera", description: "Design e remoção precisa dos pelos com cera morna.", price: 30, duration: 40 },
+  { id: "pigmentacao-barba", name: "Pigmento de Barba", description: "Aplicação de pigmentação exclusiva na região da barba.", price: 35, duration: 40 },
+  { id: "tratamento-capilar", name: "Tratamento Capilar", description: "Limpeza profunda e nutrição para saúde dos fios e couro cabeludo.", price: 60, duration: 30 },
+  { id: "hidratacao-aneethun", name: "Hidratação Linha A (Aneethun)", description: "Hidratação capilar intensiva com produtos profissionais.", price: 50, duration: 30 },
+  { id: "coloracao", name: "Coloração", description: "Aplicação completa de coloração capilar profissional.", price: 70, duration: 45 },
+  { id: "mao-de-obra-coloracao", name: "Mão de Obra Aplicação de Coloracão", description: "Tintura do cliente e aplicação profissional (apenas mão de obra).", price: 50, duration: 30 },
+  { id: "selagem", name: "Selagem", description: "Redução de volume, alinhamento dos fios e brilho duradouro.", price: 120, duration: 45 },
+  { id: "relaxamento", name: "Relaxamento", description: "Suavização da curvatura e controle de volume natural dos fios.", price: 50, duration: 40 },
+  { id: "luzes-touca", name: "Luzes Touca", description: "Mechas e iluminação na touca com proteção e matização dos fios.", price: 140, duration: 160 },
+  { id: "descoloracao-global", name: "Descoloração Global", description: "Descoloração completa até o tom desejado com tratamento.", price: 200, duration: 195 },
+  { id: "pacote-barba-mensal", name: "Pacote 4 Barbas Mensal", description: "Válido de segunda a quinta-feira.", price: 120, duration: 40 },
+  { id: "plano-corte-mensal", name: "Plano de Corte Mensal (4 Cortes)", description: "Podendo ser usado de segunda a quinta-feira.", price: 120, duration: 30 },
+  { id: "plano-4-corte-4-barba", name: "Plano 4 Cortes e 4 Barbas / Mês", description: "Podendo ser utilizado de segunda a quinta-feira.", price: 240, duration: 60 },
+  { id: "corte-barba-sobrancelha", name: "Corte + Barba & Sobrancelha com Navalha", description: "Visual completo em um único atendimento.", price: 100, duration: 40 },
+  { id: "limpeza-pele", name: "Limpeza de Pele Básica", description: "Higienização facial para remover impurezas e oleosidade.", price: 40, duration: 30 },
+];
+
+const MATRIZ_BARBERS = [
+  { id: "barbeiro-pedro", name: "Pedro Figueira", email: "pedrofigueira@pedrofigueirabarbearia.com", phone: null, role: "ADMIN", commissionRate: 1.0 },
+  { id: "barbeiro-eric", name: "Eric", email: "eric@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-lucas", name: "Lucas", email: "lucas@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-tierry", name: "Tierry", email: "tierry@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-matheus", name: "Matheus", email: "matheus@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
+  { id: "barbeiro-gustavo", name: "Gustavo", email: "gustavo@pedrofigueirabarbearia.com", phone: null, role: "BARBER", commissionRate: 0.48 },
 ];
 
 async function seed() {
-  console.log("Seeding Barbers for Noah Barber Studio...");
-
-  // 1. Noah Ferreira (Proprietário & Master Barber)
-  await prisma.barber.upsert({
-    where: { id: "barbeiro-noah" },
-    update: { name: "Noah Ferreira", commissionRate: 1.0 },
-    create: { id: "barbeiro-noah", name: "Noah Ferreira", commissionRate: 1.0 }
-  });
-
-  // 2. Adrian Santos (Barbeiro Profissional)
-  await prisma.barber.upsert({
-    where: { id: "barbeiro-adrian" },
-    update: { name: "Adrian Santos", commissionRate: 0.7 },
-    create: { id: "barbeiro-adrian", name: "Adrian Santos", commissionRate: 0.7 }
-  });
-
+  console.log("Seeding Barbers for Pedro Figueira Barbearia (Unidade Matriz)...");
   const pwd = await bcrypt.hash("123", 10);
-  
-  // Usuário Admin: Noah Ferreira
-  await prisma.user.upsert({
-    where: { email: "noahbarberstudio@gmail.com" },
-    update: {
-      name: "Noah Ferreira",
-      phone: "5527992693638",
-      role: "ADMIN",
-      password: pwd
-    },
-    create: {
-      id: "barbeiro-noah",
-      name: "Noah Ferreira",
-      email: "noahbarberstudio@gmail.com",
-      phone: "5527992693638",
-      role: "ADMIN",
-      password: pwd
-    }
-  });
 
-  // Usuário Barbeiro: Adrian Santos
-  await prisma.user.upsert({
-    where: { email: "adriansantos@gmail.com" },
-    update: {
-      name: "Adrian Santos",
-      phone: "5527992693639",
-      role: "BARBER",
-      password: pwd
-    },
-    create: {
-      id: "barbeiro-adrian",
-      name: "Adrian Santos",
-      email: "adriansantos@gmail.com",
-      phone: "5527992693639",
-      role: "BARBER",
-      password: pwd
-    }
-  });
+  for (const b of MATRIZ_BARBERS) {
+    await prisma.barber.upsert({
+      where: { id: b.id },
+      update: { name: b.name, commissionRate: b.commissionRate },
+      create: { id: b.id, name: b.name, commissionRate: b.commissionRate },
+    });
+
+    await prisma.user.upsert({
+      where: { email: b.email },
+      update: {
+        name: b.name,
+        phone: b.phone,
+        role: b.role,
+        password: pwd,
+      },
+      create: {
+        id: b.id,
+        name: b.name,
+        email: b.email,
+        phone: b.phone,
+        role: b.role,
+        password: pwd,
+      },
+    });
+  }
 
   console.log("Seeding services...");
-  for (const s of NOAH_SERVICES) {
+  for (const s of MATRIZ_SERVICES) {
     await prisma.service.upsert({
       where: { id: s.id },
       update: { name: s.name, description: s.description, price: s.price, duration: s.duration },
-      create: { id: s.id, name: s.name, description: s.description, price: s.price, duration: s.duration }
+      create: { id: s.id, name: s.name, description: s.description, price: s.price, duration: s.duration },
     });
   }
 
   const uCount = await prisma.user.count();
   const sCount = await prisma.service.count();
-  const bCount = await prisma.barber.count();
-  console.log("✅ Seed successfully finished! Users:", uCount, "Services:", sCount, "Barbers:", bCount);
+  console.log(`Done! Total Users: ${uCount}, Total Services: ${sCount}`);
 }
 
-seed().catch(console.error).finally(() => prisma.$disconnect());
+seed()
+  .catch((e) => {
+    console.error("Error seeding:", e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

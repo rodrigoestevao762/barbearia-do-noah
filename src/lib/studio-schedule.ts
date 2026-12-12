@@ -110,7 +110,7 @@ export async function checkDayStatusDB(dateStr: string): Promise<DayStatus> {
       isSunday: false,
       isHoliday: false,
       isStudioClosed: true,
-      reason: "O estúdio estará fechado nesta data pelo Master Barber Noah Ferreira.",
+      reason: "A Unidade Matriz estará fechada nesta data pelo gestor Pedro Figueira.",
     };
   }
 
@@ -242,7 +242,7 @@ export async function getBarberDayScheduleDB(
   const cleanDate = (dateStr || "").substring(0, 10);
   const studioSchedule = await getDayScheduleDB(cleanDate);
 
-  if (barberId === "barbeiro-noah") {
+  if (barberId === "barbeiro-pedro" || barberId === "barbeiro-dono" || barberId === "barbeiro-noah") {
     return studioSchedule;
   }
 

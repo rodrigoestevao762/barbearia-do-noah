@@ -7,33 +7,34 @@ import {
   parseExpenseRecord,
   ExpenseCategory,
 } from "@/lib/expenses";
+import { BARBERS, isOwnerBarberId } from "@/lib/barbers";
 import { getBrazilNow } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
 function resolveUserAccess(session: any) {
   const userRole = (session?.user as any)?.role || "CLIENT";
+  const userBarberId = (session?.user as any)?.barberId as string | undefined;
   const userEmail = session?.user?.email?.toLowerCase();
-  const userBarberId = (session?.user as any)?.barberId;
-  const isAdrian =
-    userRole === "BARBER" ||
-    userEmail === "adriansantos@gmail.com" ||
-    userBarberId === "barbeiro-adrian";
-  const isAdmin = !isAdrian && userRole === "ADMIN";
-  return { userRole, isAdrian, isAdmin };
+  const resolvedBarberId =
+    userBarberId || BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id || null;
+
+  const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && Boolean(resolvedBarberId) && !isOwnerBarberId(resolvedBarberId));
+  const isAdmin = !isEmployee && userRole === "ADMIN";
+  return { userRole, isEmployee, isAdmin, resolvedBarberId };
 }
 
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const { userRole, isAdrian } = resolveUserAccess(session);
+    const { userRole, isEmployee, resolvedBarberId } = resolveUserAccess(session);
     if (!session || (userRole !== "ADMIN" && userRole !== "BARBER")) {
       return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
     }
 
     const { searchParams } = new URL(req.url);
-    const monthParam = searchParams.get("month"); // YYYY-MM
-    const dateParam = searchParams.get("date"); // YYYY-MM-DD
+    const monthParam = searchParams.get("month");
+    const dateParam = searchParams.get("date");
 
     let whereClause: any = {};
 
@@ -58,9 +59,9 @@ export async function GET(req: Request) {
 
     const parsed = expenses.map(parseExpenseRecord);
 
-    // Adrian só pode ver suas próprias despesas / vales
-    const filtered = isAdrian
-      ? parsed.filter((e) => e.barberId === "barbeiro-adrian")
+    // Barbeiros funcionários enxergam apenas os próprios vales/lançamentos
+    const filtered = isEmployee && resolvedBarberId
+      ? parsed.filter((e) => e.barberId === resolvedBarberId)
       : parsed;
 
     return NextResponse.json(filtered, {
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const { userRole, isAdrian } = resolveUserAccess(session);
+    const { userRole, isEmployee, resolvedBarberId } = resolveUserAccess(session);
     if (!session || (userRole !== "ADMIN" && userRole !== "BARBER")) {
       return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
     }
@@ -89,7 +90,7 @@ export async function POST(req: Request) {
     }
 
     const validCategories: ExpenseCategory[] = ["FIXA", "INSUMOS", "VALE", "OUTROS"];
-    const safeCategory: ExpenseCategory = isAdrian
+    const safeCategory: ExpenseCategory = isEmployee
       ? category === "OUTROS"
         ? "OUTROS"
         : "VALE"
@@ -97,11 +98,13 @@ export async function POST(req: Request) {
       ? category
       : "OUTROS";
 
-    const safeBarberId: "studio" | "barbeiro-noah" | "barbeiro-adrian" = isAdrian
-      ? "barbeiro-adrian"
-      : barberId === "barbeiro-adrian" || barberId === "barbeiro-noah"
-      ? barberId
-      : "studio";
+    const validBarberIds = new Set(BARBERS.map((b) => b.id));
+    const safeBarberId: string =
+      isEmployee && resolvedBarberId
+        ? resolvedBarberId
+        : barberId && validBarberIds.has(barberId)
+        ? barberId
+        : "studio";
 
     const targetDateStr =
       date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getBrazilNow().date;
@@ -127,7 +130,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const { userRole, isAdrian } = resolveUserAccess(session);
+    const { userRole, isEmployee, resolvedBarberId } = resolveUserAccess(session);
     if (!session || (userRole !== "ADMIN" && userRole !== "BARBER")) {
       return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
     }
@@ -144,7 +147,7 @@ export async function DELETE(req: Request) {
     }
 
     const parsed = parseExpenseRecord(existing);
-    if (isAdrian && parsed.barberId !== "barbeiro-adrian") {
+    if (isEmployee && parsed.barberId !== resolvedBarberId) {
       return NextResponse.json(
         { error: "Você só pode excluir seus próprios registros." },
         { status: 403 }

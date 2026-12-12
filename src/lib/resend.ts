@@ -4,8 +4,8 @@ const resendApiKey = process.env.RESEND_API_KEY;
 
 export const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://barbearia-do-noah.vercel.app";
-const DEFAULT_FROM = process.env.RESEND_FROM || "Noah Barber Studio <onboarding@resend.dev>";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://pedro-figueira-barbearia.vercel.app";
+const DEFAULT_FROM = process.env.RESEND_FROM || "Pedro Figueira Barbearia <onboarding@resend.dev>";
 
 /**
  * 1. Confirmação de Agendamento Enviada para o Cliente VIP
@@ -44,14 +44,14 @@ export async function sendAppointmentConfirmationEmail({
     const { data, error } = await resend.emails.send({
       from: DEFAULT_FROM,
       to,
-      subject: `Atendimento Confirmado • Noah Barber Studio — ${appointmentDate} às ${appointmentTime}`,
+      subject: `Atendimento Confirmado • Pedro Figueira Barbearia — ${appointmentDate} às ${appointmentTime}`,
       html: `
         <!DOCTYPE html>
         <html lang="pt-BR">
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Atendimento Confirmado — Noah Barber Studio</title>
+          <title>Atendimento Confirmado — Pedro Figueira Barbearia</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #050608; color: #FFFFFF; margin: 0; padding: 40px 16px; }
             .container { max-width: 580px; margin: 0 auto; background: linear-gradient(180deg, #0A0D14 0%, #050608 100%); border: 1px solid rgba(223, 186, 115, 0.45); border-radius: 24px; padding: 40px 28px; box-shadow: 0 25px 70px rgba(0,0,0,0.95); }
@@ -81,10 +81,10 @@ export async function sendAppointmentConfirmationEmail({
           <div class="container">
             <div class="emblem">
               <div class="diamond">
-                <span class="diamond-text">N</span>
+                <span class="diamond-text">P</span>
               </div>
-              <h1 class="logo-text">NOAH BARBER STUDIO</h1>
-              <p class="tagline">Noah Ferreira • Estúdio Privativo</p>
+              <h1 class="logo-text">PEDRO FIGUEIRA BARBEARIA</h1>
+              <p class="tagline">Unidade Matriz • Campos Elíseos · Cuiabá - MT</p>
             </div>
             
             <div class="divider"></div>
@@ -92,7 +92,7 @@ export async function sendAppointmentConfirmationEmail({
             <div style="text-align: center;">
               <span class="badge-success">✓ Agendamento Confirmado</span>
               <h2>Olá, ${clientName}!</h2>
-              <p>Seu atendimento privativo 1 a 1 no <strong>Noah Barber Studio</strong> foi reservado com sucesso e está na agenda exclusiva do Master Barber.</p>
+              <p>Seu atendimento na <strong>Pedro Figueira Barbearia (Unidade Matriz)</strong> foi reservado com sucesso.</p>
             </div>
 
             <div class="card-details">
@@ -122,7 +122,7 @@ export async function sendAppointmentConfirmationEmail({
               </div>
               <div class="detail-row">
                 <span class="detail-label">Localização</span>
-                <span class="detail-value">Av. Paulo Pereira Gomes, 281 - Loja 9 · Morada de Laranjeiras, Serra - ES</span>
+                <span class="detail-value">Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT</span>
               </div>
             </div>
 
@@ -147,7 +147,7 @@ export async function sendAppointmentConfirmationEmail({
           </div>
 
           <div class="footer">
-            &copy; ${new Date().getFullYear()} Noah Barber Studio • Av. Paulo Pereira Gomes, 281 - Loja 9 · Morada de Laranjeiras, Serra - ES
+            &copy; ${new Date().getFullYear()} Pedro Figueira Barbearia • Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT
           </div>
         </body>
         </html>
@@ -193,7 +193,7 @@ export async function sendNewBookingNotificationToBarber({
   appointmentTime: string;
   paymentMethod: string;
 }) {
-  const recipient = to || barberEmail || "noahbarberstudio@gmail.com";
+  const recipient = to || barberEmail || "pedrofigueira@pedrofigueirabarbearia.com";
   if (!resend) {
     console.warn("⚠️ RESEND_API_KEY não configurada. Simulação de notificação para barbeiro:", recipient);
     return { success: true, simulated: true };
@@ -210,7 +210,7 @@ export async function sendNewBookingNotificationToBarber({
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Novo Agendamento — Noah Barber Studio</title>
+          <title>Novo Agendamento — Pedro Figueira Barbearia</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #050608; color: #FFFFFF; margin: 0; padding: 40px 16px; }
             .container { max-width: 580px; margin: 0 auto; background: linear-gradient(180deg, #0A0D14 0%, #050608 100%); border: 1px solid rgba(223, 186, 115, 0.45); border-radius: 24px; padding: 40px 28px; box-shadow: 0 25px 70px rgba(0,0,0,0.95); }
@@ -229,8 +229,8 @@ export async function sendNewBookingNotificationToBarber({
         </head>
         <body>
           <div class="container">
-            <h1 class="logo-text">NOAH BARBER STUDIO</h1>
-            <p class="tagline">Painel de Notificações do Master Barber</p>
+            <h1 class="logo-text">PEDRO FIGUEIRA BARBEARIA</h1>
+            <p class="tagline">Painel de Notificações • Unidade Matriz</p>
             
             <div class="divider"></div>
 
@@ -274,7 +274,7 @@ export async function sendNewBookingNotificationToBarber({
           </div>
 
           <div class="footer">
-            &copy; ${new Date().getFullYear()} Noah Barber Studio • Sistema Privativo
+            &copy; ${new Date().getFullYear()} Pedro Figueira Barbearia • Unidade Matriz
           </div>
         </body>
         </html>
@@ -313,14 +313,14 @@ export async function sendPasswordResetEmail({
     const { data, error } = await resend.emails.send({
       from: DEFAULT_FROM,
       to,
-      subject: "Noah Barber Studio — Redefinição de Senha",
+      subject: "Pedro Figueira Barbearia — Redefinição de Senha",
       html: `
         <!DOCTYPE html>
         <html lang="pt-BR">
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Redefinição de Senha — Noah Barber Studio</title>
+          <title>Redefinição de Senha — Pedro Figueira Barbearia</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #050608; color: #FFFFFF; margin: 0; padding: 40px 16px; }
             .container { max-width: 560px; margin: 0 auto; background: linear-gradient(180deg, #0A0D14 0%, #050608 100%); border: 1px solid rgba(223, 186, 115, 0.4); border-radius: 24px; padding: 44px 32px; box-shadow: 0 25px 60px rgba(0,0,0,0.9); }
@@ -343,16 +343,16 @@ export async function sendPasswordResetEmail({
           <div class="container">
             <div class="emblem">
               <div class="diamond">
-                <span class="diamond-text">N</span>
+                <span class="diamond-text">P</span>
               </div>
-              <h1 class="logo-text">NOAH BARBER STUDIO</h1>
-              <p class="tagline">Noah Ferreira • Estúdio Privativo</p>
+              <h1 class="logo-text">PEDRO FIGUEIRA BARBEARIA</h1>
+              <p class="tagline">Unidade Matriz • Campos Elíseos · Cuiabá - MT</p>
             </div>
             
             <div class="divider"></div>
 
             <h2>Olá, ${name}!</h2>
-            <p>Recebemos uma solicitação para redefinir a senha da sua conta no sistema do <strong>Noah Barber Studio</strong>.</p>
+            <p>Recebemos uma solicitação para redefinir a senha da sua conta no sistema da <strong>Pedro Figueira Barbearia</strong>.</p>
             <p>Para criar uma nova senha com total segurança, clique no botão dourado abaixo:</p>
 
             <div class="btn-wrap">
@@ -371,7 +371,7 @@ export async function sendPasswordResetEmail({
           </div>
 
           <div class="footer">
-            &copy; ${new Date().getFullYear()} Noah Barber Studio • Av. Paulo Pereira Gomes, 281 - Loja 9 · Morada de Laranjeiras, Serra - ES
+            &copy; ${new Date().getFullYear()} Pedro Figueira Barbearia • Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT
           </div>
         </body>
         </html>

@@ -1,11 +1,11 @@
 import { isDateClosed } from "./barber-availability";
 
 /**
- * Calendário de Funcionamento Oficial do Noah Barber Studio.
+ * Calendário de Funcionamento Oficial da Pedro Figueira Barbearia (Unidade Matriz — Campos Elíseos).
  * Regras:
- * - Aberto todos os dias do ano (segunda a sábado).
+ * - Aberto de segunda a sábado.
  * - Fechado aos Domingos.
- * - Fechamento manual apenas quando Noah Ferreira ativa "Studio Fechado" para uma data específica.
+ * - Fechamento manual quando o gestor Pedro Figueira ativa "Barbearia Fechada" para uma data específica.
  */
 
 export interface DayStatus {
@@ -16,9 +16,6 @@ export interface DayStatus {
   reason: string;
 }
 
-/**
- * Verifica se uma data específica ("YYYY-MM-DD") está fechada.
- */
 export function checkDayStatus(dateStr: string): DayStatus {
   if (!dateStr || dateStr.length < 10) {
     return { isClosed: false, isSunday: false, isHoliday: false, reason: "" };
@@ -30,8 +27,6 @@ export function checkDayStatus(dateStr: string): DayStatus {
   const month = parseInt(mStr, 10);
   const day = parseInt(dStr, 10);
 
-  // Verifica se é domingo no calendário civil
-  // Usamos meio-dia UTC para evitar distorções de fuso horário
   const dateObj = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
   const isSunday = dateObj.getUTCDay() === 0;
 
@@ -40,22 +35,20 @@ export function checkDayStatus(dateStr: string): DayStatus {
       isClosed: true,
       isSunday: true,
       isHoliday: false,
-      reason: "O estúdio fecha aos domingos. Agendamentos disponíveis de segunda a sábado.",
+      reason: "A barbearia fecha aos domingos. Agendamentos disponíveis de segunda a sábado.",
     };
   }
 
-  // Verifica se Noah Ferreira fechou esta data específica via Dashboard ("Studio Fechado")
   if (isDateClosed(cleanDateStr)) {
     return {
       isClosed: true,
       isSunday: false,
       isHoliday: false,
       isStudioClosed: true,
-      reason: "O estúdio estará fechado nesta data pelo Master Barber Noah Ferreira.",
+      reason: "A Unidade Matriz estará fechada nesta data pelo gestor Pedro Figueira.",
     };
   }
 
-  // Todos os demais dias do ano (segunda a sábado) estão ABERTOS por padrão
   return {
     isClosed: false,
     isSunday: false,

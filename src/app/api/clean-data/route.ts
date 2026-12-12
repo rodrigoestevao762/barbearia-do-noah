@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   // Proteção de segurança: apenas requisições com chave de autorização podem executar limpeza
   const authHeader = req.headers.get("authorization");
   const secretParam = new URL(req.url).searchParams.get("key");
-  const expectedSecret = process.env.NEXTAUTH_SECRET || "super-secret-noah-barber-key-2026";
+  const expectedSecret = process.env.NEXTAUTH_SECRET || "super-secret-pedro-figueira-key-2026";
 
   if (authHeader !== `Bearer ${expectedSecret}` && secretParam !== expectedSecret) {
     return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
@@ -27,18 +27,17 @@ export async function GET(req: Request) {
     // 4. Limpa despesas de teste
     try { await prisma.expense.deleteMany(); } catch (_) {}
 
-    // 5. Apaga todas as contas temporárias exceto a conta oficial do proprietário (Noah Ferreira)
+    // 5. Apaga contas temporárias de clientes mantendo os 6 barbeiros oficiais
+    const officialEmails = BARBERS.map((b) => b.email);
     try {
       await prisma.user.deleteMany({
         where: {
-          NOT: {
-            email: "noahbarberstudio@gmail.com",
-          },
+          email: { notIn: officialEmails },
         },
       });
     } catch (_) {}
 
-    // 6. Garante apenas o barbeiro oficial (Noah Ferreira) cadastrado
+    // 6. Garante todos os 6 barbeiros oficiais da Unidade Matriz cadastrados
     const officialBarberIds = BARBERS.map((b) => b.id);
     try {
       await prisma.barber.deleteMany({

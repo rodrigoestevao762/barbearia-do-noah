@@ -25,9 +25,9 @@ export async function POST(req: Request) {
     const cleanEmail = email.trim().toLowerCase();
 
     // Localiza o usuário correspondente
-    let userName = "Noah Ferreira";
-    let targetPhone = "5527992693638";
-    const matchedBarber = getBarberByEmail(cleanEmail);
+    let userName = "Pedro Figueira";
+    let targetPhone = "5565992378251";
+    const matchedBarber = BARBERS.find((b) => b.email.toLowerCase() === cleanEmail);
 
     if (matchedBarber) {
       userName = matchedBarber.name;
@@ -47,10 +47,10 @@ export async function POST(req: Request) {
       expiresAt,
     };
 
-    const origin = process.env.NEXTAUTH_URL || "https://barbearia-do-noah.vercel.app";
+    const origin = process.env.NEXTAUTH_URL || "https://pedro-figueira-barbearia.vercel.app";
     const resetUrl = `${origin}/recuperar-senha?token=${token}`;
 
-    const whatsappMsg = `Olá, ${userName}! Segue o link seguro para redefinir sua senha de acesso no Noah Barber Studio:\n\n${resetUrl}\n\n(Válido por 1 hora)`;
+    const whatsappMsg = `Olá, ${userName}! Segue o link seguro para redefinir sua senha de acesso na Pedro Figueira Barbearia:\n\n${resetUrl}\n\n(Válido por 1 hora)`;
     const whatsappUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(whatsappMsg)}`;
 
     let resendResult: any = null;

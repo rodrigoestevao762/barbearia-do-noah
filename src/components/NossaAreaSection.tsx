@@ -211,7 +211,7 @@ function GalleryCard({ item }: { item: MediaItem }) {
 export default function NossaAreaSection({
   onOpenBooking,
 }: {
-  onOpenBooking?: (label?: string) => void;
+  onOpenBooking?: (serviceId?: string, barberId?: string) => void;
 }) {
   return (
     <section
@@ -301,17 +301,15 @@ export default function NossaAreaSection({
               </div>
 
               <div className="p-6 sm:p-8 pt-0 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {unit.appBarberUrl ? (
-                  <a
-                    href={unit.appBarberUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="py-3 px-4 rounded-xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:brightness-110 transition-all shadow-lg shadow-[#DFBA73]/20 font-mono"
+                {unit.id === "campos-eliseos" ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBooking?.()}
+                    className="py-3 px-4 rounded-xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:brightness-110 transition-all shadow-lg shadow-[#DFBA73]/20 font-mono cursor-pointer"
                   >
                     <Calendar className="w-4 h-4" />
-                    <span>Agendar AppBarber</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                    <span>Agendar Online (Matriz)</span>
+                  </button>
                 ) : (
                   <a
                     href={unit.whatsappUrl}
@@ -385,7 +383,7 @@ export default function NossaAreaSection({
           <div className="flex items-center gap-4 max-w-xs">
             <div className="w-10 h-[1px] bg-[#DFBA73]/50 shrink-0" />
             <p className="text-gray-300 text-sm font-light italic leading-snug">
-              &quot;Atendimento aos sábados por ordem de chegada. Na semana, agende pelo AppBarber.&quot;
+              &quot;Agendamento online exclusivo para a Unidade Matriz (Campos Elíseos). Sábados por ordem de chegada.&quot;
             </p>
           </div>
         </motion.div>
@@ -397,14 +395,14 @@ export default function NossaAreaSection({
           <div>
             <p className="text-[#DFBA73] uppercase tracking-[0.45em] text-xs font-semibold flex items-center gap-3 mb-3 font-mono">
               <span className="w-8 h-[1px] bg-[#DFBA73]" />
-              Equipe Profissional
+              Equipe Profissional · Matriz
             </p>
             <h3 className="text-3xl md:text-4xl font-serif text-white leading-tight">
-              Conheça Nossos <span className="text-[#DFBA73]">Profissionais</span>
+              Barbeiros da <span className="text-[#DFBA73]">Unidade Matriz</span>
             </h3>
           </div>
           <p className="text-gray-400 text-sm font-light max-w-md">
-            Escolha seu barbeiro favorito diretamente no AppBarber oficial ao selecionar data e horário.
+            Escolha qualquer um dos nossos 6 profissionais da Unidade Matriz (Campos Elíseos) para agendar seu horário online agora.
           </p>
         </div>
 
@@ -419,7 +417,7 @@ export default function NossaAreaSection({
           <div className="absolute bottom-6 left-6 right-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest bg-[#DFBA73] text-black font-mono mb-2">
-                <Scissors className="w-3 h-3" /> Time Pedro Figueira
+                <Scissors className="w-3 h-3" /> Time Pedro Figueira · Matriz
               </span>
               <h4 className="text-2xl sm:text-3xl font-serif text-white">
                 Especialistas em Degradê, Barba, Selagem & Química
@@ -427,15 +425,15 @@ export default function NossaAreaSection({
             </div>
             <button
               type="button"
-              onClick={() => onOpenBooking?.("Agendamento com Profissional")}
+              onClick={() => onOpenBooking?.()}
               className="px-5 py-3 rounded-xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold text-xs uppercase tracking-wider font-mono cursor-pointer hover:brightness-110 transition-all shrink-0"
             >
-              Escolher Profissional no AppBarber
+              Agendar na Unidade Matriz
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {TEAM_MEMBERS.map((member) => (
             <div
               key={member.id}
@@ -457,11 +455,11 @@ export default function NossaAreaSection({
 
               <button
                 type="button"
-                onClick={() => onOpenBooking?.(`Profissional: ${member.name}`)}
+                onClick={() => onOpenBooking?.(undefined, member.id)}
                 className="w-full py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-[#DFBA73] text-gray-200 hover:text-black border border-white/10 hover:border-[#DFBA73] text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer font-mono"
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Agendar</span>
+                <span>Agendar com {member.name.split(" ")[0]}</span>
               </button>
             </div>
           ))}

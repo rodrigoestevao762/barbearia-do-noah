@@ -3,22 +3,23 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
-import { BARBERS } from "@/lib/barbers";
+import {
+  BARBERS,
+  OWNER_BARBER_ID,
+  getBarberById,
+  isOwnerBarberId,
+  getServiceCommissionRate,
+} from "@/lib/barbers";
 import { OFFICIAL_SERVICES } from "@/lib/services";
 import { getDisplayTime } from "@/lib/timezone";
+import { getOperatingHoursForDate } from "@/lib/scheduling";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
-
-const ALL_AGENDA_SLOTS = [
-  "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
-  "12:00", "12:30", "13:00", "13:30", "14:00", "14:30",
-  "15:00", "15:30", "16:00", "16:30", "17:00", "17:30",
-  "18:00", "18:30", "19:00", "19:30",
-];
 
 interface WalkInModalProps {
   isOpen: boolean;
   onClose: () => void;
   isAdmin: boolean;
+  currentBarberId?: string;
   defaultDate: string;
   onSuccess: (message: string) => void;
 }
@@ -27,6 +28,7 @@ export default function WalkInModal({
   isOpen,
   onClose,
   isAdmin,
+  currentBarberId = OWNER_BARBER_ID,
   defaultDate,
   onSuccess,
 }: WalkInModalProps) {
@@ -39,7 +41,9 @@ export default function WalkInModal({
   });
 
   const [selectedServiceId, setSelectedServiceId] = useState<string>("corte");
-  const [walkInBarberId, setWalkInBarberId] = useState<string>(() => (isAdmin ? "barbeiro-noah" : "barbeiro-adrian"));
+  const [walkInBarberId, setWalkInBarberId] = useState<string>(() =>
+    isAdmin ? OWNER_BARBER_ID : currentBarberId
+  );
   const [walkInClientName, setWalkInClientName] = useState<string>("Cliente Balcão");
   const [walkInClientPhone, setWalkInClientPhone] = useState<string>("");
   const [walkInDate, setWalkInDate] = useState<string>(() =>
@@ -56,10 +60,10 @@ export default function WalkInModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!isAdmin) {
-      setWalkInBarberId("barbeiro-adrian");
+    if (!isAdmin && currentBarberId) {
+      setWalkInBarberId(currentBarberId);
     }
-  }, [isAdmin]);
+  }, [isAdmin, currentBarberId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -74,16 +78,16 @@ export default function WalkInModal({
     Promise.all([
       fetch(
         `/api/appointments/available?date=${walkInDate}&barberId=${walkInBarberId}&serviceId=${selectedServiceId}&t=${Date.now()}`,
-        {
-          cache: "no-store",
-        }
+        { cache: "no-store" }
       ).then((r) => r.json()),
       fetch(`/api/dashboard?date=${walkInDate}&barberId=${walkInBarberId}&t=${Date.now()}`, {
         cache: "no-store",
       }).then((r) => r.json()),
     ])
       .then(([availData, dashData]) => {
-        const freeSlots: string[] = Array.isArray(availData?.availableTimes) ? availData.availableTimes : [];
+        const freeSlots: string[] = Array.isArray(availData?.availableTimes)
+          ? availData.availableTimes
+          : [];
         const apts: any[] = dashData?.appointments || [];
         const occupied = apts
           .filter((a) => a.status !== "CANCELLED")
@@ -91,7 +95,9 @@ export default function WalkInModal({
 
         setWalkInBookedSlots(occupied);
         setWalkInAvailableSlots(freeSlots);
-        setWalkInClosedReason(availData?.isClosed ? availData.reason || "Agenda fechada nesta data." : null);
+        setWalkInClosedReason(
+          availData?.isClosed ? availData.reason || "Agenda fechada nesta data." : null
+        );
         setWalkInTime((prev) => (freeSlots.includes(prev) ? prev : freeSlots[0] || ""));
       })
       .catch(() => {
@@ -109,7 +115,8 @@ export default function WalkInModal({
     setIsSubmitting(true);
     setWalkInError(null);
     try {
-      const chosenService = OFFICIAL_SERVICES.find((s) => s.id === selectedServiceId) || OFFICIAL_SERVICES[0];
+      const chosenService =
+        OFFICIAL_SERVICES.find((s) => s.id === selectedServiceId) || OFFICIAL_SERVICES[0];
       const targetDate = walkInDate || defaultDate;
       const targetTime = walkInTime;
       const res = await fetch("/api/appointments", {
@@ -132,7 +139,7 @@ export default function WalkInModal({
         onClose();
         setWalkInClientName("Cliente Balcão");
         setWalkInClientPhone("");
-        const attendantName = BARBERS.find((b) => b.id === walkInBarberId)?.name || "Noah Ferreira";
+        const attendantName = getBarberById(walkInBarberId).name;
         const dateBr = targetDate.split("-").reverse().join("/");
         onSuccess(
           `Cliente Balcão (${chosenService.name}) registrado para ${attendantName} em ${dateBr} às ${targetTime}. Horário bloqueado na agenda!`
@@ -147,6 +154,10 @@ export default function WalkInModal({
     }
   };
 
+  const daySlots = getOperatingHoursForDate(walkInDate);
+  const currentAttendant = getBarberById(walkInBarberId);
+  const isEmployeeSelected = !isOwnerBarberId(walkInBarberId);
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -158,18 +169,23 @@ export default function WalkInModal({
             onClick={(e) => e.stopPropagation()}
             className="my-auto bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 sm:p-8 max-w-lg w-full max-h-[calc(100dvh-7.5rem)] overflow-y-auto shadow-2xl relative font-sans text-white"
           >
-            <button onClick={onClose} className="absolute top-6 right-6 text-gray-400 hover:text-white cursor-pointer">
+            <button
+              onClick={onClose}
+              className="absolute top-6 right-6 text-gray-400 hover:text-white cursor-pointer"
+            >
               <X className="w-5 h-5" />
             </button>
 
             <h3 className="text-xl font-serif text-white mb-1">Registrar Cliente Balcão</h3>
             <p className="text-xs text-gray-400 mb-5">
-              Escolha o horário na agenda para indisponibilizá-lo no site automaticamente.
+              Escolha o horário na agenda da Unidade Matriz para indisponibilizá-lo automaticamente.
             </p>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Barbeiro que Atendeu</label>
+                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                  Barbeiro que Atendeu
+                </label>
                 {isAdmin ? (
                   <select
                     value={walkInBarberId}
@@ -178,20 +194,22 @@ export default function WalkInModal({
                   >
                     {BARBERS.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.name} {b.isOwner ? "(Dono)" : ""}
+                        {b.name} {b.isOwner ? "(Gestor)" : ""}
                       </option>
                     ))}
                   </select>
                 ) : (
                   <div className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-[#DFBA73] font-mono text-xs font-semibold">
-                    ✂️ Adrian Santos (Você)
+                    ✂️ {currentAttendant.name} (Você)
                   </div>
                 )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Data na Agenda</label>
+                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                    Data na Agenda
+                  </label>
                   <input
                     type="date"
                     min={todayBrazilStr}
@@ -201,7 +219,9 @@ export default function WalkInModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Situação</label>
+                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                    Situação
+                  </label>
                   <select
                     value={walkInStatus}
                     onChange={(e) => setWalkInStatus(e.target.value as "COMPLETED" | "CONFIRMED")}
@@ -233,12 +253,13 @@ export default function WalkInModal({
                   </div>
                 ) : (
                   <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-44 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2.5">
-                    {ALL_AGENDA_SLOTS.map((slot) => {
+                    {daySlots.map((slot) => {
                       const isOccupied = walkInBookedSlots.includes(slot);
                       const isPast =
                         walkInDate < todayBrazilStr ||
                         (walkInDate === todayBrazilStr && slot <= nowBrazilTimeStr);
-                      const isAvailable = walkInAvailableSlots.includes(slot) && !isOccupied && !isPast;
+                      const isAvailable =
+                        walkInAvailableSlots.includes(slot) && !isOccupied && !isPast;
                       const isSelected = walkInTime === slot && isAvailable;
                       return (
                         <button
@@ -255,15 +276,6 @@ export default function WalkInModal({
                               ? "bg-white/[0.01] border-white/5 text-gray-600 line-through cursor-not-allowed"
                               : "bg-white/[0.03] border-white/10 text-gray-200 hover:border-[#DFBA73]/60 cursor-pointer"
                           }`}
-                          title={
-                            isOccupied
-                              ? `Horário ${slot} já está agendado`
-                              : isPast
-                              ? `Horário ${slot} já passou`
-                              : !isAvailable
-                              ? `Horário ${slot} indisponível`
-                              : `Selecionar ${slot}`
-                          }
                         >
                           {slot}
                         </button>
@@ -282,24 +294,32 @@ export default function WalkInModal({
               </div>
 
               <div>
-                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Serviço Realizado</label>
+                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                  Serviço Realizado
+                </label>
                 <select
                   value={selectedServiceId}
                   onChange={(e) => setSelectedServiceId(e.target.value)}
                   className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none"
                 >
-                  {OFFICIAL_SERVICES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} — R$ {s.price.toFixed(2)}{" "}
-                      {walkInBarberId === "barbeiro-adrian" ? `(Comissão 45%: R$ ${(s.price * 0.45).toFixed(2)})` : ""}
-                    </option>
-                  ))}
+                  {OFFICIAL_SERVICES.map((s) => {
+                    const rate = getServiceCommissionRate(s, false);
+                    const comm = Math.round(s.price * rate * 100) / 100;
+                    return (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — R$ {s.price.toFixed(2)}{" "}
+                        {isEmployeeSelected ? `(Comissão ${Math.round(rate * 100)}%: R$ ${comm.toFixed(2)})` : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Nome do Cliente (Opcional)</label>
+                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                    Nome do Cliente (Opcional)
+                  </label>
                   <input
                     type="text"
                     placeholder="Cliente Balcão"
@@ -309,10 +329,12 @@ export default function WalkInModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">WhatsApp (Opcional)</label>
+                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                    WhatsApp (Opcional)
+                  </label>
                   <input
                     type="tel"
-                    placeholder="(27) 99999-9999"
+                    placeholder="(65) 99999-9999"
                     value={walkInClientPhone}
                     onChange={(e) => setWalkInClientPhone(e.target.value)}
                     className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none focus:border-[#DFBA73]"
@@ -321,7 +343,9 @@ export default function WalkInModal({
               </div>
 
               <div>
-                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Forma de Pagamento</label>
+                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                  Forma de Pagamento
+                </label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}

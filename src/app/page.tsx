@@ -1,10 +1,10 @@
 "use client";
 
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
-import { Calendar, ChevronRight, ChevronLeft, Menu, X, Scissors, Star, MapPin, Clock, Smartphone } from "lucide-react";
+import { Calendar, ChevronRight, ChevronLeft, Menu, X, Scissors, Star, MapPin, Clock, Smartphone, User } from "lucide-react";
 import { useState, useEffect, useRef, ReactNode } from "react";
 import Link from "next/link";
-import AppBarberRedirectModal from "@/components/AppBarberRedirectModal";
+import BookingModal from "@/components/BookingModal";
 import ExperienciaSection from "@/components/ExperienciaSection";
 import NossaAreaSection from "@/components/NossaAreaSection";
 import LogoPedroFigueira from "@/components/LogoPedroFigueira";
@@ -65,11 +65,13 @@ export default function Home() {
   const [currentImage, setCurrentImage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedLabel, setSelectedLabel] = useState<string | undefined>(undefined);
+  const [selectedServiceId, setSelectedServiceId] = useState<string | undefined>(undefined);
+  const [selectedBarberId, setSelectedBarberId] = useState<string | undefined>(undefined);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const openBooking = (label?: string) => {
-    setSelectedLabel(label);
+  const openBooking = (serviceId?: string, barberId?: string) => {
+    setSelectedServiceId(serviceId);
+    setSelectedBarberId(barberId);
     setIsModalOpen(true);
   };
 
@@ -170,6 +172,10 @@ export default function Home() {
             Equipe
             <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#DFBA73] transition-all duration-300 group-hover:w-full"></span>
           </a>
+          <Link href="/login" className="hover:text-[#DFBA73] transition-colors relative group py-1 flex items-center gap-1.5">
+            <User className="w-3.5 h-3.5 text-[#DFBA73]" /> Entrar
+            <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#DFBA73] transition-all duration-300 group-hover:w-full"></span>
+          </Link>
           <div onClick={() => openBooking()}>
             <MagneticButton className="bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black px-7 py-3.5 flex items-center gap-2.5 hover:brightness-110 transition-all duration-300 shadow-xl shadow-black/40 font-bold uppercase tracking-[0.15em] cursor-pointer">
               <Calendar className="w-4 h-4" /> AGENDAR
@@ -329,16 +335,26 @@ export default function Home() {
             </div>
 
             <div className="space-y-3.5 pt-4 border-t border-white/10 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  openBooking();
-                }}
-                className="w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black py-3.5 px-4 rounded-xl font-bold tracking-widest uppercase text-xs flex items-center justify-center gap-2 shadow-lg shadow-[#DFBA73]/20 hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer font-mono"
-              >
-                <Calendar className="w-4 h-4" /> AGENDAR NO APPBARBER
-              </button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link
+                  href="/login"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="bg-white/5 border border-white/15 hover:border-[#DFBA73]/50 text-white py-3.5 px-4 rounded-xl font-bold tracking-widest uppercase text-xs flex items-center justify-center gap-2 transition-all font-mono"
+                >
+                  <User className="w-4 h-4 text-[#DFBA73]" /> ENTRAR / PAINEL
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    openBooking();
+                  }}
+                  className="bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black py-3.5 px-4 rounded-xl font-bold tracking-widest uppercase text-xs flex items-center justify-center gap-2 shadow-lg shadow-[#DFBA73]/20 hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer font-mono"
+                >
+                  <Calendar className="w-4 h-4" /> AGENDAR (MATRIZ)
+                </button>
+              </div>
 
               <div className="flex items-center justify-between text-[11px] text-gray-400 px-1 pt-1 font-mono">
                 <span className="flex items-center gap-1.5">
@@ -372,14 +388,16 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      {/* MODAL DE DIRECIONAMENTO PARA APPBARBER / WHATSAPP POR UNIDADE */}
-      <AppBarberRedirectModal
+      {/* MODAL OFICIAL DE AGENDAMENTO INTERNO — UNIDADE MATRIZ (CAMPOS ELÍSEOS) */}
+      <BookingModal
         isOpen={isModalOpen}
         onClose={() => {
           setIsModalOpen(false);
-          setSelectedLabel(undefined);
+          setSelectedServiceId(undefined);
+          setSelectedBarberId(undefined);
         }}
-        selectedLabel={selectedLabel}
+        initialServiceId={selectedServiceId}
+        initialBarberId={selectedBarberId}
       />
 
       {/* HERO SECTION */}
@@ -438,7 +456,7 @@ export default function Home() {
           >
             <div onClick={() => openBooking()}>
               <MagneticButton className="border border-[#DFBA73]/60 px-8 md:px-10 py-4 md:py-5 uppercase tracking-[0.2em] text-xs hover:bg-[#DFBA73] hover:border-[#DFBA73] hover:text-[#050608] transition-all duration-500 flex items-center gap-4 group backdrop-blur-md bg-black/40 shadow-xl shadow-black/40 font-bold font-mono cursor-pointer">
-                <span>Agendar no AppBarber</span>
+                <span>Agendar Online · Matriz</span>
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-2 transition-transform" />
               </MagneticButton>
             </div>
@@ -516,7 +534,7 @@ export default function Home() {
               </RevealText>
               <RevealText delay={0.2}>
                 <p className="text-gray-300 font-light text-base md:text-lg leading-relaxed">
-                  Confira nossos cortes, barba, química profissional e planos mensais. Toque em qualquer item para escolher sua unidade e agendar no AppBarber.
+                  Confira nossos cortes, barba, química profissional e planos mensais. Toque em qualquer item para agendar online na Unidade Matriz (Campos Elíseos).
                 </p>
               </RevealText>
             </div>
@@ -531,7 +549,7 @@ export default function Home() {
                 onClick={() => openBooking()}
                 className="text-[#DFBA73] uppercase tracking-[0.2em] text-xs font-semibold border border-[#DFBA73]/40 px-8 py-4 hover:bg-[#DFBA73] hover:text-black transition-all duration-300 cursor-pointer font-mono"
               >
-                Agendar pelo AppBarber
+                Agendar Online (Matriz)
               </button>
             </motion.div>
           </div>
@@ -588,7 +606,7 @@ export default function Home() {
 
                 <button
                   type="button"
-                  onClick={() => openBooking(`${service.title} · ${service.price}`)}
+                  onClick={() => openBooking(service.id)}
                   aria-label={`Agendar ${service.title} por ${service.price}`}
                   className="absolute inset-0 z-20 cursor-pointer rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#DFBA73] focus-visible:outline-offset-[-2px]"
                 />
@@ -611,7 +629,7 @@ export default function Home() {
                   <Scissors className="w-5 h-5 text-[#DFBA73]" />
                   <h3 className="font-serif text-2xl text-white tracking-wide">Serviços Individuais</h3>
                 </div>
-                <span className="text-[11px] text-gray-400 font-mono">AppBarber Oficial</span>
+                <span className="text-[11px] text-gray-400 font-mono">Unidade Matriz</span>
               </div>
 
               <ul className="space-y-4">
@@ -619,7 +637,7 @@ export default function Home() {
                   <li key={item.id}>
                     <button
                       type="button"
-                      onClick={() => openBooking(`${item.name} · ${item.price}`)}
+                      onClick={() => openBooking(item.id)}
                       className="w-full text-left group flex items-baseline justify-between py-3 border-b border-white/[0.04] hover:border-[#DFBA73]/40 cursor-pointer transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#DFBA73] focus-visible:outline-offset-4 rounded-lg"
                     >
                       <span className="block flex-1 pr-4">
@@ -673,7 +691,7 @@ export default function Home() {
                       <li key={combo.id}>
                         <button
                           type="button"
-                          onClick={() => openBooking(`${combo.name} · ${combo.price}`)}
+                          onClick={() => openBooking(combo.id)}
                           className="w-full text-left block p-4 sm:p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-[#DFBA73]/50 hover:bg-[#DFBA73]/5 cursor-pointer transition-all duration-300 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#DFBA73] focus-visible:outline-offset-2"
                         >
                           <span className="flex items-start justify-between gap-3 mb-1.5">
@@ -712,7 +730,7 @@ export default function Home() {
 
       <ExperienciaSection />
 
-      <NossaAreaSection onOpenBooking={(label) => openBooking(label)} />
+      <NossaAreaSection onOpenBooking={(serviceId, barberId) => openBooking(serviceId, barberId)} />
 
       {/* FINAL CTA & FOOTER */}
       <section className="relative bg-[#02050A] text-[#DFBA73] min-h-screen flex flex-col items-center justify-center overflow-hidden border-t border-white/5">
@@ -751,7 +769,7 @@ export default function Home() {
               transition={{ delay: 0.2, duration: 0.8 }}
               className="text-lg md:text-2xl text-gray-300 font-light max-w-2xl mx-auto italic leading-relaxed"
             >
-              Campos Elíseos e Pico do Amor. Escolha sua unidade e agende agora pelo AppBarber oficial.
+              Unidades Campos Elíseos (Matriz) e Pico do Amor. Agendamento online direto pela Unidade Matriz.
             </motion.p>
           </div>
 
@@ -766,7 +784,7 @@ export default function Home() {
             <div className="absolute -inset-4 rounded-full bg-[#DFBA73]/25 blur-2xl group-hover:bg-[#DFBA73]/50 transition-all duration-700" />
             <MagneticButton className="relative bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black px-12 sm:px-16 py-6 sm:py-8 rounded-full uppercase tracking-[0.35em] text-xs sm:text-sm font-black overflow-hidden transform hover:scale-105 transition-transform duration-500 font-mono shadow-2xl shadow-[#DFBA73]/30 cursor-pointer">
               <span className="relative z-10 flex items-center gap-4">
-                <Calendar className="w-5 h-5 text-black" /> Reservar no AppBarber
+                <Calendar className="w-5 h-5 text-black" /> Agendar Horário Online (Matriz)
               </span>
             </MagneticButton>
           </motion.div>

@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { updateStoredAppointment, getStoredAppointmentById, getAppointmentsForDate } from "@/lib/appointments-store";
 import { checkDayStatusDB, getDayScheduleDB, getBarberDayScheduleDB } from "@/lib/studio-schedule";
 import { getBrazilNow, parseBrazilDateTime, formatAptTimeToHHMM } from "@/lib/timezone";
+import { OWNER_BARBER_ID } from "@/lib/barbers";
 import { toBusyInterval, hasIntervalConflict, BusyInterval } from "@/lib/scheduling";
 
 export async function POST(req: Request) {
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Agendamento não encontrado" }, { status: 404 });
     }
 
-    const targetBarberId = apt.barberId || "barbeiro-noah";
+    const targetBarberId = apt.barberId || OWNER_BARBER_ID;
     const aptDuration = apt.service?.duration || 30;
     const barberDaySchedule = await getBarberDayScheduleDB(targetBarberId, requestedDate);
     if (barberDaySchedule.isClosed) {
@@ -102,7 +103,7 @@ export async function POST(req: Request) {
           id: { not: id },
           OR: [
             { barberId: targetBarberId },
-            ...(targetBarberId === "barbeiro-noah" ? [{ barberId: null }] : []),
+            ...(targetBarberId === OWNER_BARBER_ID ? [{ barberId: null }] : []),
           ],
         },
         include: { service: true },

@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import fs from "fs";
 import path from "path";
+import { BARBERS } from "@/lib/barbers";
 
 export interface StoredUser {
   id: string;
@@ -15,44 +16,30 @@ export interface StoredUser {
   aliases?: string[];
 }
 
-// Caminho de persistência em disco para sobreviver a recargas e ambientes serverless
-const DISK_FILE = 
+const DISK_FILE =
   process.env.VERCEL || process.env.NODE_ENV === "production"
-    ? path.join("/tmp", "noah_users.json")
+    ? path.join("/tmp", "pf_users.json")
     : path.join(process.cwd(), "src", "data", "users.json");
 
-// Usuários iniciais oficiais pré-configurados (Noah Ferreira & Adrian Santos)
-const INITIAL_USERS: StoredUser[] = [
-  // 1. Noah Ferreira (Proprietário, Master Barber & Admin)
-  {
-    id: "barbeiro-noah",
-    name: "Noah Ferreira",
-    email: "noahbarberstudio@gmail.com",
-    phone: "5527992693638",
-    passwordHash: "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO",
-    plainPasswordFallback: "123",
-    role: "ADMIN",
-    barberId: "barbeiro-noah",
-    createdAt: "2026-01-01T00:00:00.000Z",
-    aliases: ["27992693638", "(27) 99269-3638", "992693638", "noah", "noah ferreira"],
-  },
-  // 2. Adrian Santos (Barbeiro Profissional)
-  {
-    id: "barbeiro-adrian",
-    name: "Adrian Santos",
-    email: "adriansantos@gmail.com",
-    phone: "5527992693639",
-    passwordHash: "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO",
-    plainPasswordFallback: "123",
-    role: "BARBER",
-    barberId: "barbeiro-adrian",
-    createdAt: "2026-01-01T00:00:00.000Z",
-    aliases: ["27992693639", "(27) 99269-3639", "992693639", "adrian", "adrian santos"],
-  },
-];
+// Usuários oficiais pré-configurados da Pedro Figueira Barbearia (Unidade Matriz)
+// Senha temporária padrão: "123"
+const DEFAULT_PASSWORD_HASH = "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO";
+
+const INITIAL_USERS: StoredUser[] = BARBERS.map((barber) => ({
+  id: barber.id,
+  name: barber.name,
+  email: barber.email,
+  phone: barber.phone,
+  passwordHash: DEFAULT_PASSWORD_HASH,
+  plainPasswordFallback: "123",
+  role: barber.role,
+  barberId: barber.id,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  aliases: barber.aliases || [barber.name.toLowerCase()],
+}));
 
 declare global {
-  var __noah_users: StoredUser[] | undefined;
+  var __pf_users: StoredUser[] | undefined;
 }
 
 function loadUsersFromDisk(): StoredUser[] {
@@ -62,10 +49,13 @@ function loadUsersFromDisk(): StoredUser[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed.filter(
-          (u) => !u.name?.toLowerCase().includes("almir") && 
-                 !u.id?.includes("almir") &&
-                 !u.id?.includes("cliente-teste") &&
-                 u.email !== "cliente@teste.com"
+          (u) =>
+            !u.name?.toLowerCase().includes("almir") &&
+            !u.id?.includes("almir") &&
+            !u.id?.includes("barbeiro-noah") &&
+            !u.id?.includes("barbeiro-adrian") &&
+            u.email !== "noahbarberstudio@gmail.com" &&
+            u.email !== "adriansantos@gmail.com"
         );
       }
     }
@@ -84,16 +74,20 @@ function saveUsersToDisk(users: StoredUser[]): void {
 }
 
 export function getAllStoredUsers(): StoredUser[] {
-  if (!global.__noah_users || global.__noah_users.length === 0) {
+  if (!global.__pf_users || global.__pf_users.length === 0) {
     const fromDisk = loadUsersFromDisk();
-    if (fromDisk.length > 0) {
-      global.__noah_users = fromDisk;
-    } else {
-      global.__noah_users = [...INITIAL_USERS];
-      saveUsersToDisk(global.__noah_users);
-    }
+    const mergedMap = new Map<string, StoredUser>();
+    INITIAL_USERS.forEach((u) => mergedMap.set(u.id, u));
+    fromDisk.forEach((u) => {
+      // Sempre garante os 6 barbeiros oficiais atualizados
+      if (!mergedMap.has(u.id)) {
+        mergedMap.set(u.id, u);
+      }
+    });
+    global.__pf_users = Array.from(mergedMap.values());
+    saveUsersToDisk(global.__pf_users);
   }
-  return (global.__noah_users || []).filter(
+  return (global.__pf_users || []).filter(
     (u) => !u.name?.toLowerCase().includes("almir") && !u.id?.includes("almir")
   );
 }
@@ -110,17 +104,14 @@ export function findStoredUserByEmailOrPhone(identifier: string): StoredUser | u
   const cleanPhone = identifier.replace(/\D/g, "");
 
   return users.find((u) => {
-    // 1. Comparação de Email
     if (u.email && u.email.toLowerCase() === trimmed) {
       return true;
     }
 
-    // 2. Comparação de Aliases (emails alternativos)
     if (u.aliases && u.aliases.some((a) => a.toLowerCase() === trimmed)) {
       return true;
     }
 
-    // 3. Comparação de Telefone
     if (cleanPhone && u.phone) {
       const uPhoneDigits = u.phone.replace(/\D/g, "");
       if (
@@ -133,7 +124,6 @@ export function findStoredUserByEmailOrPhone(identifier: string): StoredUser | u
       }
     }
 
-    // 4. Comparação de Aliases de Telefone
     if (cleanPhone && u.aliases) {
       for (const alias of u.aliases) {
         const aliasDigits = alias.replace(/\D/g, "");
@@ -166,7 +156,6 @@ export function upsertStoredUser(data: {
   const cleanPhone = data.phone ? data.phone.replace(/\D/g, "") : null;
   const pwd = data.password ? data.password.trim() : Math.random().toString(36).slice(-8);
 
-  // Busca se já existe por e-mail ou telefone
   let existingIndex = -1;
   if (formattedEmail || cleanPhone) {
     existingIndex = users.findIndex((u) => {
@@ -190,11 +179,11 @@ export function upsertStoredUser(data: {
       name: data.name?.trim() || existing.name,
       email: formattedEmail || existing.email,
       phone: cleanPhone || existing.phone,
-      passwordHash: passwordHash,
+      passwordHash,
       plainPasswordFallback: pwd,
     };
     users[existingIndex] = updated;
-    global.__noah_users = users;
+    global.__pf_users = users;
     saveUsersToDisk(users);
     return updated;
   }
@@ -204,20 +193,20 @@ export function upsertStoredUser(data: {
     name: data.name?.trim() || "Cliente VIP",
     email: formattedEmail,
     phone: cleanPhone,
-    passwordHash: passwordHash,
+    passwordHash,
     plainPasswordFallback: pwd,
     role: data.role || "CLIENT",
     createdAt: new Date().toISOString(),
-    aliases: cleanPhone ? [cleanPhone, `(27) ${cleanPhone.slice(-9)}`] : [],
+    aliases: cleanPhone ? [cleanPhone, `(65) ${cleanPhone.slice(-9)}`] : [],
   };
 
   users.unshift(newUser);
-  global.__noah_users = users;
+  global.__pf_users = users;
   saveUsersToDisk(users);
   return newUser;
 }
 
 export function clearAllStoredUsersExceptAdmin(): void {
-  global.__noah_users = [...INITIAL_USERS];
-  saveUsersToDisk(global.__noah_users);
+  global.__pf_users = [...INITIAL_USERS];
+  saveUsersToDisk(global.__pf_users);
 }

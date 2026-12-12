@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, ArrowRight, ChevronLeft, CheckCircle, X, Sparkles, Shield } from "lucide-react";
 import Link from "next/link";
 import LogoPedroFigueira from "@/components/LogoPedroFigueira";
+import { BARBERS } from "@/lib/barbers";
 
 export default function LoginPage() {
   const { data: session, status } = useSession();
@@ -59,15 +60,14 @@ export default function LoginPage() {
         setLoading(false);
       } else if (res?.ok) {
         const lowerId = idToUse.toLowerCase();
-        const isOfficialBarber = 
-          lowerId === "noah" || 
-          lowerId === "adrian" || 
-          lowerId === "admin" || 
-          lowerId === "barbeiro" || 
-          lowerId.includes("noahbarberstudio") || 
-          lowerId.includes("adriansantos") ||
-          lowerId.includes("992693638") ||
-          lowerId.includes("992693639");
+        const isOfficialBarber =
+          lowerId === "admin" ||
+          lowerId === "barbeiro" ||
+          BARBERS.some(
+            (b) =>
+              b.email.toLowerCase() === lowerId ||
+              (b.aliases || []).some((a) => a.toLowerCase() === lowerId)
+          );
 
         if (isOfficialBarber) {
           window.location.href = "/dashboard";
@@ -146,12 +146,12 @@ export default function LoginPage() {
               <LogoPedroFigueira variant="emblem" size={54} />
               <div>
                 <span className="text-xl font-serif tracking-[0.18em] uppercase text-white block">PEDRO FIGUEIRA</span>
-                <span className="text-[10px] font-mono tracking-[0.25em] text-[#DFBA73] uppercase font-bold">BARBEARIA · CUIABÁ - MT</span>
+                <span className="text-[10px] font-mono tracking-[0.25em] text-[#DFBA73] uppercase font-bold">UNIDADE MATRIZ · CAMPOS ELÍSEOS</span>
               </div>
             </div>
             <h1 className="text-3xl font-serif text-white tracking-wide uppercase mb-2">Acesso ao Painel</h1>
             <p className="text-gray-300 text-sm font-light leading-relaxed">
-              Área Exclusiva · Gestão Pedro Figueira Barbearia (Unidades Campos Elíseos & Pico do Amor).
+              Área Exclusiva · Gestão Unidade Matriz (Campos Elíseos) e Painel do Cliente.
             </p>
           </div>
 

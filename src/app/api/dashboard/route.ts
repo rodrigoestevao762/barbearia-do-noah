@@ -2,30 +2,65 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { BARBERS, getBarberById } from '@/lib/barbers';
+import {
+  BARBERS,
+  OWNER_BARBER_ID,
+  getBarberById,
+  isOwnerBarberId,
+  computeAppointmentSplit,
+} from '@/lib/barbers';
 import { OFFICIAL_SERVICES } from '@/lib/services';
-import { 
-  getAppointmentsForDate, 
-  getAllStoredAppointments, 
-  updateStoredAppointmentStatus, 
+import {
+  getAppointmentsForDate,
+  getAllStoredAppointments,
+  updateStoredAppointmentStatus,
   updateStoredAppointment,
   getStoredAppointmentById,
-  getLocalDateString 
+  getLocalDateString,
 } from '@/lib/appointments-store';
 import { parseBrazilDateTime, getBrazilDateAndTimeString } from '@/lib/timezone';
 import { parseExpenseRecord } from '@/lib/expenses';
 
 export const dynamic = 'force-dynamic';
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function resolveDashboardAccess(session: any) {
+  const userRole = (session?.user as any)?.role || "CLIENT";
+  const userBarberId = (session?.user as any)?.barberId as string | undefined;
+  const userEmail = session?.user?.email?.toLowerCase();
+  const resolvedBarberId =
+    userBarberId ||
+    BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id ||
+    OWNER_BARBER_ID;
+
+  const isEmployee =
+    userRole === "BARBER" ||
+    (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId));
+  const isOwner = !isEmployee && userRole === "ADMIN";
+  return { userRole, userEmail, resolvedBarberId, isEmployee, isOwner };
+}
+
+function sumCategories(list: ReturnType<typeof parseExpenseRecord>[]) {
+  return {
+    INSUMOS: round2(list.filter((e) => e.category === "INSUMOS").reduce((a, e) => a + e.amount, 0)),
+    FIXA: round2(list.filter((e) => e.category === "FIXA").reduce((a, e) => a + e.amount, 0)),
+    VALE: round2(list.filter((e) => e.category === "VALE").reduce((a, e) => a + e.amount, 0)),
+    OUTROS: round2(list.filter((e) => e.category === "OUTROS").reduce((a, e) => a + e.amount, 0)),
+  };
+}
+
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session || !session.user) {
-      return NextResponse.json({ error: "Acesso não autorizado. Faça login para continuar." }, { status: 401 });
+      return NextResponse.json(
+        { error: "Acesso não autorizado. Faça login para continuar." },
+        { status: 401 }
+      );
     }
 
-    const userRole = (session.user as any)?.role || "CLIENT";
-    const userBarberId = (session.user as any)?.barberId;
+    const { userRole, resolvedBarberId, isEmployee } = resolveDashboardAccess(session);
     const userId = (session.user as any)?.id;
 
     const { searchParams } = new URL(req.url);
@@ -43,10 +78,12 @@ export async function GET(req: Request) {
             OR: [
               ...(userId ? [{ id: userId }] : []),
               ...(userEmail ? [{ email: { equals: userEmail, mode: "insensitive" as const } }] : []),
-              ...(userPhone ? [
-                { phone: userPhone },
-                { phone: userPhone.startsWith("55") ? userPhone.slice(2) : `55${userPhone}` },
-              ] : []),
+              ...(userPhone
+                ? [
+                    { phone: userPhone },
+                    { phone: userPhone.startsWith("55") ? userPhone.slice(2) : `55${userPhone}` },
+                  ]
+                : []),
             ],
           },
           include: {
@@ -58,7 +95,6 @@ export async function GET(req: Request) {
         });
 
         const dbApts: any[] = clientUser?.appointments || [];
-
         const memApts: any[] = getAllStoredAppointments().filter(
           (a: any) =>
             (clientUser && a.user?.id === clientUser.id) ||
@@ -90,15 +126,17 @@ export async function GET(req: Request) {
           client: effectiveClient,
           appointments,
         });
-      } catch (dbErr) {
+      } catch (_) {
         const allApts = getAllStoredAppointments();
-        const clientApts = allApts.filter(
-          (a) =>
-            (userId && a.user?.id === userId) ||
-            (userEmail && a.user?.email?.toLowerCase() === userEmail) ||
-            (userPhone && a.user?.phone?.replace(/\D/g, "").includes(userPhone)) ||
-            (userPhone && a.user?.phone && userPhone.includes(a.user.phone.replace(/\D/g, "")))
-        ).filter((a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir"));
+        const clientApts = allApts
+          .filter(
+            (a) =>
+              (userId && a.user?.id === userId) ||
+              (userEmail && a.user?.email?.toLowerCase() === userEmail) ||
+              (userPhone && a.user?.phone?.replace(/\D/g, "").includes(userPhone)) ||
+              (userPhone && a.user?.phone && userPhone.includes(a.user.phone.replace(/\D/g, "")))
+          )
+          .filter((a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir"));
 
         return NextResponse.json({
           isClient: true,
@@ -113,7 +151,7 @@ export async function GET(req: Request) {
       }
     }
 
-    // 2. FLUXO DO DONO / ADMINISTRADOR (NOAH BARBER STUDIO - 100% STUDIO)
+    // 2. BUSCA AGENDAMENTOS DO DIA SELECIONADO (UNIDADE MATRIZ)
     const startOfDay = new Date(`${dateParam}T00:00:00-03:00`);
     const endOfDay = new Date(`${dateParam}T23:59:59-03:00`);
 
@@ -122,15 +160,12 @@ export async function GET(req: Request) {
 
     try {
       const dbAppointments = await prisma.appointment.findMany({
-        where: {
-          date: { gte: startOfDay, lte: endOfDay },
-        },
+        where: { date: { gte: startOfDay, lte: endOfDay } },
         include: { service: true, user: true, barber: true },
         orderBy: { date: "asc" },
       });
 
       const memAppointments = getAppointmentsForDate(dateParam, null);
-      
       const map = new Map<string, any>();
       (dbAppointments || []).forEach((a) => map.set(a.id, a));
       (memAppointments || []).forEach((a) => {
@@ -141,6 +176,7 @@ export async function GET(req: Request) {
           map.set(a.id, { ...existing, requestedDate: a.requestedDate });
         }
       });
+
       allDayAppointments = Array.from(map.values()).filter(
         (a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir")
       );
@@ -152,24 +188,23 @@ export async function GET(req: Request) {
         },
         include: { service: true, user: true, barber: true },
         orderBy: { date: "asc" },
-        take: 10,
+        take: 25,
       });
-
-    } catch (dbErr) {
+    } catch (_) {
       allDayAppointments = getAppointmentsForDate(dateParam, null).filter(
         (a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir")
       );
     }
 
-    // Garante que agendamentos confirmados em memória também alimentem os próximos agendamentos (merge completo)
     const memAll = getAllStoredAppointments();
     const minTimestamp = Date.now() - 30 * 60 * 1000;
     const memUpcoming = memAll
-      .filter((a) => 
-        (a.status === 'PENDING' || a.status === 'CONFIRMED') && 
-        new Date(a.date).getTime() >= minTimestamp &&
-        !a.id?.includes('almir') && 
-        !a.user?.name?.toLowerCase().includes('almir')
+      .filter(
+        (a) =>
+          (a.status === 'PENDING' || a.status === 'CONFIRMED') &&
+          new Date(a.date).getTime() >= minTimestamp &&
+          !a.id?.includes('almir') &&
+          !a.user?.name?.toLowerCase().includes('almir')
       )
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
@@ -181,59 +216,68 @@ export async function GET(req: Request) {
     upcomingAppointments = Array.from(upcomingMap.values())
       .filter((a: any) => !a.id?.includes('almir') && !a.user?.name?.toLowerCase().includes('almir'))
       .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
-      .slice(0, 20);
+      .slice(0, 30);
 
-    // Modelo de Comissionamento Noah Barber Studio: 55% Noah (Dono) / 45% Adrian (Funcionário)
-    const ADRIAN_RATE = 0.45;
-    const OWNER_RATE = 0.55;
-
-    // Detalhamento individual por barbeiro (Noah Ferreira & Adrian Santos)
+    // 3. DETALHAMENTO POR BARBEIRO (48% GERAL / 40% QUÍMICA · PEDRO FIGUEIRA = GESTOR)
     const breakdown = BARBERS.map((barber) => {
-      const barberApts = allDayAppointments.filter((apt) => {
-        if (barber.isOwner) {
-          return apt.barberId === barber.id || apt.barberId === "barbeiro-dono" || !apt.barberId;
-        }
-        return apt.barberId === barber.id;
-      });
+      const barberApts = allDayAppointments.filter((apt) =>
+        barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
+      );
 
       const completed = barberApts.filter((apt) => apt.status === "COMPLETED");
-      const revenue = completed.reduce((acc, apt) => acc + (apt.service?.price || 0), 0);
-      const rate = barber.isOwner ? OWNER_RATE : ADRIAN_RATE;
-      const commission = Math.round(revenue * rate * 100) / 100;
-      const houseShare = barber.isOwner ? revenue : Math.round(revenue * OWNER_RATE * 100) / 100;
+      let revenue = 0;
+      let commission = 0;
+      let houseShare = 0;
+      let generalRevenue = 0;
+      let chemicalRevenue = 0;
+
+      for (const apt of completed) {
+        const split = computeAppointmentSplit(apt, Boolean(barber.isOwner));
+        revenue = round2(revenue + split.gross);
+        commission = round2(commission + split.barberShare);
+        houseShare = round2(houseShare + split.houseShare);
+        if (split.hasChemical) {
+          chemicalRevenue = round2(chemicalRevenue + split.gross);
+        } else {
+          generalRevenue = round2(generalRevenue + split.gross);
+        }
+      }
 
       return {
         id: barber.id,
         name: barber.name,
-        role: barber.isOwner ? "Proprietário da Barbearia" : "Barbeiro da Equipe",
+        role: barber.isOwner ? "Gestor da Barbearia" : "Barbeiro da Equipe",
         avatar: barber.avatar,
         phone: barber.phone,
         phoneDisplay: barber.phoneDisplay,
-        commissionRate: rate,
+        commissionRate: barber.commissionRate,
+        chemicalCommissionRate: barber.chemicalCommissionRate,
         isOwner: Boolean(barber.isOwner),
         totalApts: barberApts.length,
         completedApts: completed.length,
         revenue,
+        generalRevenue,
+        chemicalRevenue,
         commission,
         houseShare,
       };
     });
 
-    // Faturamento e Repasses Totais do Estúdio
     const allCompleted = allDayAppointments.filter((apt) => apt.status === "COMPLETED");
-    const totalGrossShop = allCompleted.reduce((acc, apt) => acc + (apt.service?.price || 0), 0);
-    const adrianBreakdownItem = breakdown.find((b) => !b.isOwner) || { revenue: 0, commission: 0, completedApts: 0, totalApts: 0 };
-    const noahBreakdownItem = breakdown.find((b) => b.isOwner) || { revenue: 0, commission: 0, completedApts: 0, totalApts: 0 };
-    const totalCommissionsToPay = adrianBreakdownItem.commission;
-    const houseNetProfit = (noahBreakdownItem ? noahBreakdownItem.revenue : 0) + (adrianBreakdownItem ? (adrianBreakdownItem.revenue * OWNER_RATE) : 0);
+    const totalGrossShop = round2(allCompleted.reduce((acc, apt) => acc + (apt.service?.price || 0), 0));
+    const ownerDayBreakdown = breakdown.find((b) => b.isOwner) || breakdown[0];
+    const employeeDayBreakdowns = breakdown.filter((b) => !b.isOwner);
+    const totalCommissionsToPay = round2(
+      employeeDayBreakdowns.reduce((acc, b) => acc + b.commission, 0)
+    );
+    const houseNetProfit = round2(
+      (ownerDayBreakdown?.revenue || 0) +
+        employeeDayBreakdowns.reduce((acc, b) => acc + b.houseShare, 0)
+    );
     const ticketMedio = allCompleted.length > 0 ? totalGrossShop / allCompleted.length : 0;
 
-    const userEmail = session.user.email?.toLowerCase();
-    const isOwner = userRole === "ADMIN" && userEmail !== "adriansantos@gmail.com";
-    const isAdrian = userRole === "BARBER" || userEmail === "adriansantos@gmail.com" || userBarberId === "barbeiro-adrian";
-
-    // CÁLCULO MENSAL COMPLETO + DIA A DIA (PRODUÇÃO BRUTA, PREVISTO, DESPESAS POR CATEGORIA E LUCRO ACUMULADO)
-    const monthParam = (searchParams.get("month") || dateParam.slice(0, 7));
+    // 4. CÁLCULO MENSAL COMPLETO + DIA A DIA
+    const monthParam = searchParams.get("month") || dateParam.slice(0, 7);
     const [mYear, mMonth] = monthParam.split("-").map(Number);
     const lastDayOfMonth = new Date(mYear, mMonth, 0).getDate();
     const startOfMonth = new Date(`${monthParam}-01T00:00:00-03:00`);
@@ -252,7 +296,9 @@ export async function GET(req: Request) {
       });
 
       const memMonthApts = getAllStoredAppointments().filter((a: any) => {
-        if (!["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"].includes(a.status)) return false;
+        if (!["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"].includes(a.status)) {
+          return false;
+        }
         const d = new Date(a.date);
         return d >= startOfMonth && d <= endOfMonth;
       });
@@ -267,65 +313,129 @@ export async function GET(req: Request) {
       );
 
       const dbMonthExpenses = await prisma.expense.findMany({
-        where: {
-          date: { gte: startOfMonth, lte: endOfMonth },
-        },
+        where: { date: { gte: startOfMonth, lte: endOfMonth } },
         orderBy: { date: "desc" },
       });
       monthExpensesList = (dbMonthExpenses || []).map(parseExpenseRecord);
     } catch (_) {
       monthAllApts = getAllStoredAppointments().filter((a: any) => {
-        if (!["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"].includes(a.status)) return false;
+        if (!["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"].includes(a.status)) {
+          return false;
+        }
         const d = new Date(a.date);
-        return d >= startOfMonth && d <= endOfMonth && !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir");
+        return (
+          d >= startOfMonth &&
+          d <= endOfMonth &&
+          !a.id?.includes("almir") &&
+          !a.user?.name?.toLowerCase().includes("almir")
+        );
       });
     }
 
     const monthCompletedApts = monthAllApts.filter((a: any) => a.status === "COMPLETED");
     const monthScheduledApts = monthAllApts.filter((a: any) => a.status !== "COMPLETED");
 
-    const isNoahApt = (apt: any) => apt.barberId === "barbeiro-noah" || apt.barberId === "barbeiro-dono" || !apt.barberId;
-    const isAdrianApt = (apt: any) => apt.barberId === "barbeiro-adrian";
+    const studioMonthExpensesList = monthExpensesList.filter(
+      (e) => e.barberId === "studio" || isOwnerBarberId(e.barberId)
+    );
+    const studioExpensesByCategory = sumCategories(studioMonthExpensesList);
+    const studioMonthExpenses = round2(
+      studioMonthExpensesList.reduce((acc, e) => acc + e.amount, 0)
+    );
 
-    const noahMonthApts = monthCompletedApts.filter(isNoahApt);
-    const adrianMonthApts = monthCompletedApts.filter(isAdrianApt);
-    const noahScheduledApts = monthScheduledApts.filter(isNoahApt);
-    const adrianScheduledApts = monthScheduledApts.filter(isAdrianApt);
+    const barbersMonthly = BARBERS.map((barber) => {
+      const comp = monthCompletedApts.filter((apt) =>
+        barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
+      );
+      const sched = monthScheduledApts.filter((apt) =>
+        barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
+      );
 
-    const round2 = (n: number) => Math.round(n * 100) / 100;
+      let gross = 0;
+      let generalGross = 0;
+      let chemicalGross = 0;
+      let commission = 0;
+      let houseShare = 0;
 
-    const noahMonthGross = round2(noahMonthApts.reduce((acc, a) => acc + (a.service?.price || 0), 0));
-    const adrianMonthGross = round2(adrianMonthApts.reduce((acc, a) => acc + (a.service?.price || 0), 0));
-    const adrianMonthCommission = round2(adrianMonthGross * ADRIAN_RATE);
-    const adrianMonthHouseShare = round2(adrianMonthGross * OWNER_RATE);
+      for (const apt of comp) {
+        const split = computeAppointmentSplit(apt, Boolean(barber.isOwner));
+        gross = round2(gross + split.gross);
+        commission = round2(commission + split.barberShare);
+        houseShare = round2(houseShare + split.houseShare);
+        if (split.hasChemical) {
+          chemicalGross = round2(chemicalGross + split.gross);
+        } else {
+          generalGross = round2(generalGross + split.gross);
+        }
+      }
 
-    const noahMonthExpected = round2(noahScheduledApts.reduce((acc, a) => acc + (a.service?.price || 0), 0));
-    const adrianMonthExpected = round2(adrianScheduledApts.reduce((acc, a) => acc + (a.service?.price || 0), 0));
-    const adrianMonthExpectedCommission = round2(adrianMonthExpected * ADRIAN_RATE);
-    const studioMonthExpected = round2(noahMonthExpected + adrianMonthExpected);
-    const noahMonthExpectedNet = round2(noahMonthExpected + adrianMonthExpected * OWNER_RATE);
+      let expected = 0;
+      let expectedCommission = 0;
+      let expectedHouseShare = 0;
+      for (const apt of sched) {
+        const split = computeAppointmentSplit(apt, Boolean(barber.isOwner));
+        expected = round2(expected + split.gross);
+        expectedCommission = round2(expectedCommission + split.barberShare);
+        expectedHouseShare = round2(expectedHouseShare + split.houseShare);
+      }
 
-    const studioMonthExpensesList = monthExpensesList.filter((e) => e.barberId !== "barbeiro-adrian");
-    const adrianMonthValesList = monthExpensesList.filter((e) => e.barberId === "barbeiro-adrian");
+      const personalExps = barber.isOwner
+        ? studioMonthExpensesList
+        : monthExpensesList.filter((e) => e.barberId === barber.id);
+      const vales = round2(personalExps.reduce((acc, e) => acc + e.amount, 0));
+      const expensesByCategory = sumCategories(personalExps);
+      const netProfit = barber.isOwner
+        ? round2(gross - studioMonthExpenses)
+        : round2(commission - vales);
 
-    const sumCategories = (list: ReturnType<typeof parseExpenseRecord>[]) => ({
-      INSUMOS: round2(list.filter((e) => e.category === "INSUMOS").reduce((a, e) => a + e.amount, 0)),
-      FIXA: round2(list.filter((e) => e.category === "FIXA").reduce((a, e) => a + e.amount, 0)),
-      VALE: round2(list.filter((e) => e.category === "VALE").reduce((a, e) => a + e.amount, 0)),
-      OUTROS: round2(list.filter((e) => e.category === "OUTROS").reduce((a, e) => a + e.amount, 0)),
+      return {
+        id: barber.id,
+        name: barber.name,
+        avatar: barber.avatar,
+        isOwner: Boolean(barber.isOwner),
+        gross,
+        generalGross,
+        chemicalGross,
+        expected,
+        expectedCommission,
+        expectedHouseShare,
+        commission,
+        houseShare,
+        vales,
+        netProfit,
+        completedCount: comp.length,
+        scheduledCount: sched.length,
+        ticketMedio: comp.length > 0 ? gross / comp.length : 0,
+        expensesByCategory,
+        expensesList: personalExps,
+      };
     });
 
-    const studioExpensesByCategory = sumCategories(studioMonthExpensesList);
-    const adrianExpensesByCategory = sumCategories(adrianMonthValesList);
+    const ownerMonthly = barbersMonthly.find((b) => b.isOwner) || barbersMonthly[0];
+    const employeesMonthly = barbersMonthly.filter((b) => !b.isOwner);
 
-    const studioMonthExpenses = round2(studioMonthExpensesList.reduce((acc, e) => acc + e.amount, 0));
-    const adrianMonthVales = round2(adrianMonthValesList.reduce((acc, e) => acc + e.amount, 0));
+    const studioMonthGross = round2(barbersMonthly.reduce((a, b) => a + b.gross, 0));
+    const studioMonthExpected = round2(barbersMonthly.reduce((a, b) => a + b.expected, 0));
+    const employeesMonthCommissionTotal = round2(
+      employeesMonthly.reduce((a, b) => a + b.commission, 0)
+    );
+    const employeesMonthHouseShareTotal = round2(
+      employeesMonthly.reduce((a, b) => a + b.houseShare, 0)
+    );
+    const employeesMonthExpectedHouseShareTotal = round2(
+      employeesMonthly.reduce((a, b) => a + b.expectedHouseShare, 0)
+    );
+    const employeesMonthValesTotal = round2(
+      employeesMonthly.reduce((a, b) => a + b.vales, 0)
+    );
 
-    const studioMonthGross = round2(noahMonthGross + adrianMonthGross);
-    const noahMonthNetProduction = round2(noahMonthGross + adrianMonthHouseShare);
-    const studioMonthNetProfit = round2(noahMonthNetProduction - studioMonthExpenses);
-    const noahOwnNetProfit = round2(noahMonthGross - studioMonthExpenses);
-    const adrianMonthNetProfit = round2(adrianMonthCommission - adrianMonthVales);
+    const ownerMonthNetProduction = round2(
+      ownerMonthly.gross + employeesMonthHouseShareTotal
+    );
+    const ownerMonthExpectedNet = round2(
+      ownerMonthly.expected + employeesMonthExpectedHouseShareTotal
+    );
+    const studioMonthNetProfit = round2(ownerMonthNetProduction - studioMonthExpenses);
 
     // Construção do Faturamento Dia a Dia (01 até o último dia do mês com acumulado)
     const WEEKDAYS_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -345,10 +455,12 @@ export async function GET(req: Request) {
 
     let accStudioGross = 0;
     let accStudioNet = 0;
-    let accNoahGross = 0;
-    let accNoahNet = 0;
-    let accAdrianGross = 0;
-    let accAdrianNet = 0;
+    const accBarberGross: Record<string, number> = {};
+    const accBarberNet: Record<string, number> = {};
+    BARBERS.forEach((b) => {
+      accBarberGross[b.id] = 0;
+      accBarberNet[b.id] = 0;
+    });
 
     const fullDailyBreakdown = Array.from({ length: lastDayOfMonth }, (_, idx) => {
       const dayNum = idx + 1;
@@ -362,34 +474,84 @@ export async function GET(req: Request) {
       const comp = dayApts.filter((a: any) => a.status === "COMPLETED");
       const sched = dayApts.filter((a: any) => a.status !== "COMPLETED");
 
-      const nComp = comp.filter(isNoahApt);
-      const aComp = comp.filter(isAdrianApt);
-      const nSched = sched.filter(isNoahApt);
-      const aSched = sched.filter(isAdrianApt);
+      const studioOutflows = round2(
+        dayExps
+          .filter((e) => e.barberId === "studio" || isOwnerBarberId(e.barberId))
+          .reduce((acc, e) => acc + e.amount, 0)
+      );
 
-      const nGross = round2(nComp.reduce((acc, a) => acc + (a.service?.price || 0), 0));
-      const aGross = round2(aComp.reduce((acc, a) => acc + (a.service?.price || 0), 0));
-      const aComm = round2(aGross * ADRIAN_RATE);
-      const aHouse = round2(aGross * OWNER_RATE);
+      let dayStudioGross = 0;
+      let dayStudioExpected = 0;
+      let dayEmployeeCommissions = 0;
+      let dayOwnerProduction = 0;
 
-      const nExp = round2(nSched.reduce((acc, a) => acc + (a.service?.price || 0), 0));
-      const aExp = round2(aSched.reduce((acc, a) => acc + (a.service?.price || 0), 0));
+      const byBarber: Record<string, any> = {};
 
-      const sOutflows = round2(dayExps.filter((e) => e.barberId !== "barbeiro-adrian").reduce((acc, e) => acc + e.amount, 0));
-      const aVales = round2(dayExps.filter((e) => e.barberId === "barbeiro-adrian").reduce((acc, e) => acc + e.amount, 0));
+      for (const barber of BARBERS) {
+        const bComp = comp.filter((apt) =>
+          barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
+        );
+        const bSched = sched.filter((apt) =>
+          barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
+        );
 
-      const sGross = round2(nGross + aGross);
-      const nProd = round2(nGross + aHouse);
-      const sNet = round2(nProd - sOutflows);
-      const nNet = round2(nProd - sOutflows);
-      const aNet = round2(aComm - aVales);
+        let bGross = 0;
+        let bComm = 0;
+        let bHouse = 0;
+        for (const apt of bComp) {
+          const split = computeAppointmentSplit(apt, Boolean(barber.isOwner));
+          bGross = round2(bGross + split.gross);
+          bComm = round2(bComm + split.barberShare);
+          bHouse = round2(bHouse + split.houseShare);
+        }
 
-      accStudioGross = round2(accStudioGross + sGross);
-      accStudioNet = round2(accStudioNet + sNet);
-      accNoahGross = round2(accNoahGross + nGross);
-      accNoahNet = round2(accNoahNet + nNet);
-      accAdrianGross = round2(accAdrianGross + aGross);
-      accAdrianNet = round2(accAdrianNet + aNet);
+        let bExp = 0;
+        let bExpComm = 0;
+        for (const apt of bSched) {
+          const split = computeAppointmentSplit(apt, Boolean(barber.isOwner));
+          bExp = round2(bExp + split.gross);
+          bExpComm = round2(bExpComm + split.barberShare);
+        }
+
+        const bVales = barber.isOwner
+          ? studioOutflows
+          : round2(
+              dayExps
+                .filter((e) => e.barberId === barber.id)
+                .reduce((acc, e) => acc + e.amount, 0)
+            );
+
+        dayStudioGross = round2(dayStudioGross + bGross);
+        dayStudioExpected = round2(dayStudioExpected + bExp);
+        if (!barber.isOwner) {
+          dayEmployeeCommissions = round2(dayEmployeeCommissions + bComm);
+        }
+        dayOwnerProduction = round2(dayOwnerProduction + (barber.isOwner ? bGross : bHouse));
+
+        const bNet = barber.isOwner ? round2(bGross - bVales) : round2(bComm - bVales);
+        accBarberGross[barber.id] = round2(accBarberGross[barber.id] + bGross);
+        accBarberNet[barber.id] = round2(accBarberNet[barber.id] + bNet);
+
+        byBarber[barber.id] = {
+          gross: bGross,
+          expected: bExp,
+          expectedCommission: bExpComm,
+          commission: bComm,
+          houseShare: bHouse,
+          vales: bVales,
+          net: bNet,
+          grossAccumulated: accBarberGross[barber.id],
+          netAccumulated: accBarberNet[barber.id],
+          completedCount: bComp.length,
+          scheduledCount: bSched.length,
+        };
+      }
+
+      const dayStudioNet = round2(dayOwnerProduction - studioOutflows);
+      accStudioGross = round2(accStudioGross + dayStudioGross);
+      accStudioNet = round2(accStudioNet + dayStudioNet);
+
+      const ownerDay = byBarber[OWNER_BARBER_ID];
 
       return {
         date: dateStr,
@@ -397,153 +559,156 @@ export async function GET(req: Request) {
         dayStr: `${dayPadded}/${String(mMonth).padStart(2, "0")}`,
         weekday,
         studio: {
-          gross: sGross,
-          expected: round2(nExp + aExp),
-          adrianCommission: aComm,
-          noahProduction: nProd,
-          expenses: sOutflows,
-          net: sNet,
+          gross: dayStudioGross,
+          expected: dayStudioExpected,
+          employeeCommissions: dayEmployeeCommissions,
+          ownerProduction: dayOwnerProduction,
+          expenses: studioOutflows,
+          net: dayStudioNet,
           grossAccumulated: accStudioGross,
           netAccumulated: accStudioNet,
           completedCount: comp.length,
           scheduledCount: sched.length,
         },
-        noah: {
-          gross: nGross,
-          expected: nExp,
-          houseShareFromAdrian: aHouse,
-          netProduction: nProd,
-          expenses: sOutflows,
-          net: nNet,
-          grossAccumulated: accNoahGross,
-          netAccumulated: accNoahNet,
-          completedCount: nComp.length,
-          scheduledCount: nSched.length,
+        owner: {
+          ...ownerDay,
+          netProduction: dayOwnerProduction,
+          expenses: studioOutflows,
+          net: dayStudioNet,
+          netAccumulated: accStudioNet,
         },
-        adrian: {
-          gross: aGross,
-          expected: aExp,
-          expectedCommission: round2(aExp * ADRIAN_RATE),
-          commission: aComm,
-          vales: aVales,
-          net: aNet,
-          grossAccumulated: accAdrianGross,
-          netAccumulated: accAdrianNet,
-          completedCount: aComp.length,
-          scheduledCount: aSched.length,
-        },
+        byBarber,
       };
     });
 
-    // PROTEÇÃO ESTREITA DE PRIVACIDADE:
-    // Se o usuário for o funcionário Adrian Santos:
-    // - NUNCA expor faturamento bruto total do estúdio
-    // - NUNCA expor faturamento ou atendimentos do Noah Ferreira (Dono)
-    // - NUNCA expor lucro ou conta da casa (55%)
-    // - Retornar APENAS a produção de Adrian e a comissão de Adrian (45%)
-    if (isAdrian) {
-      const adrianApts = allDayAppointments.filter((apt) => apt.barberId === "barbeiro-adrian");
-      const adrianUpcoming = upcomingAppointments.filter((apt) => apt.barberId === "barbeiro-adrian");
-      const adrianCompleted = adrianApts.filter((apt) => apt.status === "COMPLETED");
-      const adrianRev = adrianCompleted.reduce((acc, apt) => acc + (apt.service?.price || 0), 0);
-      const adrianComm = Math.round(adrianRev * ADRIAN_RATE * 100) / 100;
-      const adrianTicket = adrianCompleted.length > 0 ? adrianRev / adrianCompleted.length : 0;
+    // 5. ISOLAMENTO ESTRITO PARA BARBEIROS DA EQUIPE (Eric, Lucas, Tierry, Matheus, Gustavo)
+    if (isEmployee) {
+      const myBarber = getBarberById(resolvedBarberId);
+      const myDayApts = allDayAppointments.filter((apt) => apt.barberId === myBarber.id);
+      const myUpcoming = upcomingAppointments.filter((apt) => apt.barberId === myBarber.id);
+      const myCompleted = myDayApts.filter((apt) => apt.status === "COMPLETED");
 
-      const adrianOnlyBreakdown = [{
-        id: "barbeiro-adrian",
-        name: "Adrian Santos",
+      let myRev = 0;
+      let myComm = 0;
+      for (const apt of myCompleted) {
+        const split = computeAppointmentSplit(apt, false);
+        myRev = round2(myRev + split.gross);
+        myComm = round2(myComm + split.barberShare);
+      }
+      const myTicket = myCompleted.length > 0 ? myRev / myCompleted.length : 0;
+
+      const myDayRow = breakdown.find((b) => b.id === myBarber.id) || {
+        id: myBarber.id,
+        name: myBarber.name,
         role: "Barbeiro da Equipe",
-        avatar: "/barbers/adrian-santos-v2.jpg",
-        commissionRate: ADRIAN_RATE,
+        avatar: myBarber.avatar,
+        commissionRate: myBarber.commissionRate,
+        chemicalCommissionRate: myBarber.chemicalCommissionRate,
         isOwner: false,
-        totalApts: adrianApts.length,
-        completedApts: adrianCompleted.length,
-        revenue: adrianRev,
-        commission: adrianComm,
+        totalApts: myDayApts.length,
+        completedApts: myCompleted.length,
+        revenue: myRev,
+        generalRevenue: myRev,
+        chemicalRevenue: 0,
+        commission: myComm,
         houseShare: 0,
-      }];
+      };
+
+      const myMonthly =
+        barbersMonthly.find((b) => b.id === myBarber.id) || barbersMonthly[1];
 
       return NextResponse.json({
         isClient: false,
         isOwner: false,
         userRole: "BARBER",
-        currentBarber: BARBERS.find((b) => b.id === "barbeiro-adrian") || BARBERS[1],
-        activeFilter: "barbeiro-adrian",
+        currentBarber: myBarber,
+        activeFilter: myBarber.id,
         selectedDate: dateParam,
 
-        // Apenas dados do Adrian (zero dados do Dono)
-        revenue: adrianRev,
-        totalGrossShop: adrianRev,
+        revenue: myRev,
+        totalGrossShop: myRev,
         houseNetProfit: 0,
-        totalCommissionsToPay: adrianComm,
-        totalEmployeeCommissions: adrianComm,
-        myCommission: adrianComm,
+        totalCommissionsToPay: myComm,
+        totalEmployeeCommissions: myComm,
+        myCommission: myComm,
         houseShare: 0,
-        ticketMedio: adrianTicket,
+        ticketMedio: myTicket,
 
-        todayCount: adrianApts.length,
-        completedCount: adrianCompleted.length,
-        clientsCount: adrianApts.length,
-        appointments: adrianApts,
-        upcomingAppointments: adrianUpcoming,
-        barberBreakdown: adrianOnlyBreakdown,
-        barbersList: [BARBERS.find((b) => b.id === "barbeiro-adrian") || BARBERS[1]],
+        todayCount: myDayApts.length,
+        completedCount: myCompleted.length,
+        clientsCount: myDayApts.length,
+        appointments: myDayApts,
+        upcomingAppointments: myUpcoming,
+        barberBreakdown: [{ ...myDayRow, houseShare: 0 }],
+        barbersList: [myBarber],
 
-        // Resumo Mensal Exclusivo do Adrian
         monthlySummary: {
           month: monthParam,
           daysInMonth: lastDayOfMonth,
-          grossRevenue: adrianMonthGross,
-          expectedRevenue: adrianMonthExpected,
-          expectedNetRevenue: adrianMonthExpectedCommission,
-          netProduction: adrianMonthCommission,
-          expenses: adrianMonthVales,
-          netProfit: adrianMonthNetProfit,
-          completedCount: adrianMonthApts.length,
-          scheduledCount: adrianScheduledApts.length,
-          ticketMedio: adrianMonthApts.length > 0 ? adrianMonthGross / adrianMonthApts.length : 0,
-          expensesByCategory: adrianExpensesByCategory,
-          expensesList: adrianMonthValesList,
-          dailyBreakdown: fullDailyBreakdown.map((d) => ({
-            date: d.date,
-            day: d.day,
-            dayStr: d.dayStr,
-            weekday: d.weekday,
-            gross: d.adrian.gross,
-            expected: d.adrian.expected,
-            expectedCommission: d.adrian.expectedCommission,
-            netProduction: d.adrian.commission,
-            expenses: d.adrian.vales,
-            net: d.adrian.net,
-            grossAccumulated: d.adrian.grossAccumulated,
-            netAccumulated: d.adrian.netAccumulated,
-            completedCount: d.adrian.completedCount,
-            scheduledCount: d.adrian.scheduledCount,
-          })),
+          grossRevenue: myMonthly.gross,
+          generalGross: myMonthly.generalGross,
+          chemicalGross: myMonthly.chemicalGross,
+          expectedRevenue: myMonthly.expected,
+          expectedNetRevenue: myMonthly.expectedCommission,
+          netProduction: myMonthly.commission,
+          expenses: myMonthly.vales,
+          netProfit: myMonthly.netProfit,
+          completedCount: myMonthly.completedCount,
+          scheduledCount: myMonthly.scheduledCount,
+          ticketMedio: myMonthly.ticketMedio,
+          expensesByCategory: myMonthly.expensesByCategory,
+          expensesList: myMonthly.expensesList,
+          dailyBreakdown: fullDailyBreakdown.map((d) => {
+            const bDay = d.byBarber[myBarber.id] || {
+              gross: 0,
+              expected: 0,
+              expectedCommission: 0,
+              commission: 0,
+              vales: 0,
+              net: 0,
+              grossAccumulated: 0,
+              netAccumulated: 0,
+              completedCount: 0,
+              scheduledCount: 0,
+            };
+            return {
+              date: d.date,
+              day: d.day,
+              dayStr: d.dayStr,
+              weekday: d.weekday,
+              gross: bDay.gross,
+              expected: bDay.expected,
+              expectedCommission: bDay.expectedCommission,
+              netProduction: bDay.commission,
+              expenses: bDay.vales,
+              net: bDay.net,
+              grossAccumulated: bDay.grossAccumulated,
+              netAccumulated: bDay.netAccumulated,
+              completedCount: bDay.completedCount,
+              scheduledCount: bDay.scheduledCount,
+            };
+          }),
         },
       });
     }
 
-    // Filtro ativo para o Dono (Todos, Noah Ferreira, ou Adrian Santos)
+    // 6. FLUXO DO GESTOR (PEDRO FIGUEIRA - ADMIN)
     let displayAppointments = allDayAppointments;
     let displayUpcoming = upcomingAppointments;
 
     if (barberFilterParam !== "all") {
       const targetBarber = BARBERS.find((b) => b.id === barberFilterParam);
       if (targetBarber) {
-        displayAppointments = allDayAppointments.filter((apt) => {
-          if (targetBarber.isOwner) {
-            return apt.barberId === targetBarber.id || apt.barberId === "barbeiro-dono" || !apt.barberId;
-          }
-          return apt.barberId === targetBarber.id;
-        });
-
-        displayUpcoming = upcomingAppointments.filter((apt) => {
-          if (targetBarber.isOwner) {
-            return apt.barberId === targetBarber.id || apt.barberId === "barbeiro-dono" || !apt.barberId;
-          }
-          return apt.barberId === targetBarber.id;
-        });
+        displayAppointments = allDayAppointments.filter((apt) =>
+          targetBarber.isOwner
+            ? isOwnerBarberId(apt.barberId)
+            : apt.barberId === targetBarber.id
+        );
+        displayUpcoming = upcomingAppointments.filter((apt) =>
+          targetBarber.isOwner
+            ? isOwnerBarberId(apt.barberId)
+            : apt.barberId === targetBarber.id
+        );
       }
     }
 
@@ -556,18 +721,18 @@ export async function GET(req: Request) {
       currentBarber,
       activeFilter: barberFilterParam,
       selectedDate: dateParam,
-      
-      // Totais da Casa
+
       revenue: totalGrossShop,
       totalGrossShop,
       houseNetProfit,
       totalCommissionsToPay,
       totalEmployeeCommissions: totalCommissionsToPay,
-      myCommission: currentBarber.isOwner ? totalCommissionsToPay : (breakdown.find(b => b.id === currentBarber.id)?.commission || 0),
+      myCommission: currentBarber.isOwner
+        ? totalCommissionsToPay
+        : breakdown.find((b) => b.id === currentBarber.id)?.commission || 0,
       houseShare: houseNetProfit,
       ticketMedio,
-      
-      // Contadores e Listas
+
       todayCount: displayAppointments.length,
       completedCount: displayAppointments.filter((a) => a.status === "COMPLETED").length,
       clientsCount: displayAppointments.length,
@@ -576,48 +741,39 @@ export async function GET(req: Request) {
       barberBreakdown: breakdown,
       barbersList: BARBERS,
 
-      // Resumo Mensal Completo do Dono + Individualizado (Noah & Adrian) + Dia a Dia
       monthlySummary: {
         month: monthParam,
         daysInMonth: lastDayOfMonth,
         studioGross: studioMonthGross,
         studioExpected: studioMonthExpected,
-        noahExpectedNet: noahMonthExpectedNet,
-        noahNetProduction: noahMonthNetProduction,
+        ownerExpectedNet: ownerMonthExpectedNet,
+        ownerNetProduction: ownerMonthNetProduction,
         studioExpenses: studioMonthExpenses,
         studioNetProfit: studioMonthNetProfit,
+        employeeCommissionsTotal: employeesMonthCommissionTotal,
+        employeeHouseShareTotal: employeesMonthHouseShareTotal,
+        employeeValesTotal: employeesMonthValesTotal,
         totalCompletedCount: monthCompletedApts.length,
         totalScheduledCount: monthScheduledApts.length,
         expensesByCategory: studioExpensesByCategory,
         expensesList: monthExpensesList,
-        noah: {
-          gross: noahMonthGross,
-          expected: noahMonthExpected,
-          netProduction: noahMonthGross,
-          ownPlusHouseShare: noahMonthNetProduction,
+        owner: {
+          gross: ownerMonthly.gross,
+          expected: ownerMonthly.expected,
+          netProduction: ownerMonthly.gross,
+          ownPlusHouseShare: ownerMonthNetProduction,
           expenses: studioMonthExpenses,
-          netProfit: noahOwnNetProfit,
-          completedCount: noahMonthApts.length,
-          scheduledCount: noahScheduledApts.length,
-          ticketMedio: noahMonthApts.length > 0 ? noahMonthGross / noahMonthApts.length : 0,
+          netProfit: ownerMonthly.netProfit,
+          completedCount: ownerMonthly.completedCount,
+          scheduledCount: ownerMonthly.scheduledCount,
+          ticketMedio: ownerMonthly.ticketMedio,
         },
-        adrian: {
-          gross: adrianMonthGross,
-          expected: adrianMonthExpected,
-          expectedCommission: adrianMonthExpectedCommission,
-          commission: adrianMonthCommission,
-          houseShare: adrianMonthHouseShare,
-          vales: adrianMonthVales,
-          netProfit: adrianMonthNetProfit,
-          completedCount: adrianMonthApts.length,
-          scheduledCount: adrianScheduledApts.length,
-          ticketMedio: adrianMonthApts.length > 0 ? adrianMonthGross / adrianMonthApts.length : 0,
-          expensesByCategory: adrianExpensesByCategory,
-        },
+        barbersMonthly,
         dailyBreakdown: fullDailyBreakdown,
       },
     });
   } catch (error) {
+    console.error("Erro no dashboard GET:", error);
     return NextResponse.json({ error: "Erro ao buscar dados do dashboard" }, { status: 500 });
   }
 }
@@ -629,10 +785,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
     }
 
-    const userRole = (session.user as any)?.role || "CLIENT";
-    const userEmail = session.user.email?.toLowerCase();
-    const userBarberId = (session.user as any)?.barberId;
-    const isAdrian = userRole === "BARBER" || userEmail === "adriansantos@gmail.com" || userBarberId === "barbeiro-adrian";
+    const { userRole, resolvedBarberId, isEmployee } = resolveDashboardAccess(session);
 
     if (userRole !== "ADMIN" && userRole !== "BARBER") {
       return NextResponse.json({ error: "Permissão insuficiente." }, { status: 403 });
@@ -647,7 +800,10 @@ export async function PATCH(req: Request) {
 
     if (action === "ADD_EXTRA_SERVICE") {
       if (!extraServiceId) {
-        return NextResponse.json({ error: "Selecione o serviço extra para adicionar." }, { status: 400 });
+        return NextResponse.json(
+          { error: "Selecione o serviço extra para adicionar." },
+          { status: 400 }
+        );
       }
 
       const extraService = OFFICIAL_SERVICES.find((s) => s.id === extraServiceId);
@@ -670,7 +826,7 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: "Agendamento não encontrado." }, { status: 404 });
       }
 
-      if (isAdrian && currentApt.barberId !== "barbeiro-adrian") {
+      if (isEmployee && currentApt.barberId !== resolvedBarberId) {
         return NextResponse.json(
           { error: "Você só pode alterar serviços dos seus próprios agendamentos." },
           { status: 403 }
@@ -738,16 +894,23 @@ export async function PATCH(req: Request) {
 
       const storedApt = getStoredAppointmentById(id);
       const effectiveApt = currentApt || storedApt;
-      if (isAdrian && effectiveApt && effectiveApt.barberId !== "barbeiro-adrian") {
-        return NextResponse.json({ error: "Você só pode aprovar agendamentos da sua própria agenda." }, { status: 403 });
+      if (isEmployee && effectiveApt && effectiveApt.barberId !== resolvedBarberId) {
+        return NextResponse.json(
+          { error: "Você só pode aprovar agendamentos da sua própria agenda." },
+          { status: 403 }
+        );
       }
-      const effectiveRequestedDate = storedApt?.requestedDate || currentApt?.requestedDate || body.requestedDate;
+      const effectiveRequestedDate =
+        storedApt?.requestedDate || currentApt?.requestedDate || body.requestedDate;
 
       if (!currentApt && !storedApt) {
         return NextResponse.json({ error: "Agendamento não encontrado." }, { status: 404 });
       }
       if (!effectiveRequestedDate) {
-        return NextResponse.json({ error: "Nenhuma solicitação de reagendamento encontrada." }, { status: 400 });
+        return NextResponse.json(
+          { error: "Nenhuma solicitação de reagendamento encontrada." },
+          { status: 400 }
+        );
       }
 
       const newDate = new Date(effectiveRequestedDate);
@@ -760,36 +923,48 @@ export async function PATCH(req: Request) {
             status: "CONFIRMED",
           } as any,
         });
-        updateStoredAppointment(id, { status: "CONFIRMED", date: newDate.toISOString(), requestedDate: undefined });
+        updateStoredAppointment(id, {
+          status: "CONFIRMED",
+          date: newDate.toISOString(),
+          requestedDate: undefined,
+        });
         return NextResponse.json({ success: true, appointment: updated });
-      } catch (dbErr) {
-        updateStoredAppointment(id, { status: "CONFIRMED", date: newDate.toISOString(), requestedDate: undefined });
-        return NextResponse.json({ success: true, message: "Reagendamento aprovado em contingência." });
+      } catch (_) {
+        updateStoredAppointment(id, {
+          status: "CONFIRMED",
+          date: newDate.toISOString(),
+          requestedDate: undefined,
+        });
+        return NextResponse.json({
+          success: true,
+          message: "Reagendamento aprovado em contingência.",
+        });
       }
     }
 
     if (action === "REJECT_RESCHEDULE") {
-      if (isAdrian) {
+      if (isEmployee) {
         let existingApt: any = getStoredAppointmentById(id);
         if (!existingApt) {
           try {
             existingApt = await prisma.appointment.findUnique({ where: { id } });
           } catch (_) {}
         }
-        if (existingApt && existingApt.barberId !== "barbeiro-adrian") {
-          return NextResponse.json({ error: "Você só pode alterar agendamentos da sua própria agenda." }, { status: 403 });
+        if (existingApt && existingApt.barberId !== resolvedBarberId) {
+          return NextResponse.json(
+            { error: "Você só pode alterar agendamentos da sua própria agenda." },
+            { status: 403 }
+          );
         }
       }
       try {
         const updated = await prisma.appointment.update({
           where: { id },
-          data: {
-            status: "CONFIRMED",
-          } as any,
+          data: { status: "CONFIRMED" } as any,
         });
         updateStoredAppointment(id, { status: "CONFIRMED", requestedDate: undefined });
         return NextResponse.json({ success: true, appointment: updated });
-      } catch (dbErr) {
+      } catch (_) {
         updateStoredAppointment(id, { status: "CONFIRMED", requestedDate: undefined });
         return NextResponse.json({ success: true, message: "Reagendamento recusado." });
       }
@@ -797,7 +972,7 @@ export async function PATCH(req: Request) {
 
     if (date && time) {
       const parsedNewDate = parseBrazilDateTime(date, time);
-      const targetBarberId = isAdrian ? "barbeiro-adrian" : body.barberId;
+      const targetBarberId = isEmployee ? resolvedBarberId : body.barberId;
       try {
         const updated = await prisma.appointment.update({
           where: { id },
@@ -814,26 +989,32 @@ export async function PATCH(req: Request) {
           status: status || "CONFIRMED",
         });
         return NextResponse.json({ success: true, appointment: updated });
-      } catch (dbErr) {
+      } catch (_) {
         updateStoredAppointment(id, {
           date: parsedNewDate.toISOString(),
           ...(targetBarberId ? { barberId: targetBarberId } : {}),
           status: status || "CONFIRMED",
         });
-        return NextResponse.json({ success: true, message: "Agendamento alterado com sucesso." });
+        return NextResponse.json({
+          success: true,
+          message: "Agendamento alterado com sucesso.",
+        });
       }
     }
 
     if (status) {
-      if (isAdrian) {
+      if (isEmployee) {
         let existingApt: any = getStoredAppointmentById(id);
         if (!existingApt) {
           try {
             existingApt = await prisma.appointment.findUnique({ where: { id } });
           } catch (_) {}
         }
-        if (existingApt && existingApt.barberId !== "barbeiro-adrian") {
-          return NextResponse.json({ error: "Você só pode alterar agendamentos da sua própria agenda." }, { status: 403 });
+        if (existingApt && existingApt.barberId !== resolvedBarberId) {
+          return NextResponse.json(
+            { error: "Você só pode alterar agendamentos da sua própria agenda." },
+            { status: 403 }
+          );
         }
       }
       try {
@@ -843,7 +1024,7 @@ export async function PATCH(req: Request) {
         });
         updateStoredAppointmentStatus(id, status);
         return NextResponse.json({ success: true, appointment: updated });
-      } catch (dbErr) {
+      } catch (_) {
         updateStoredAppointmentStatus(id, status);
         return NextResponse.json({ success: true, message: "Status atualizado." });
       }

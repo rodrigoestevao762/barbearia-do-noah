@@ -1,14 +1,14 @@
 /**
- * Gerenciador Oficial de Disponibilidade, Escala e Pausa para Almoço do Noah Barber Studio.
+ * Gerenciador Oficial de Disponibilidade, Escala e Pausa para Almoço da Pedro Figueira Barbearia (Unidade Matriz).
  * Gerencia o status por DATA ESPECÍFICA com persistência em disco (/tmp em produção).
  */
 
 declare global {
   var __studio_closed_dates: Record<string, boolean> | undefined;
-  var __studio_early_closings: Record<string, string> | undefined; // ex: { "2026-11-05": "17:00" }
-  var __studio_lunch_breaks: Record<string, string> | undefined;   // ex: { "DEFAULT": "12:00", "2026-11-05": "13:00" }
-  var __barber_off_dates: Record<string, boolean> | undefined;     // ex: { "barbeiro-adrian_2026-11-25": true }
-  var __barber_lunch_breaks: Record<string, string> | undefined;   // ex: { "barbeiro-adrian_DEFAULT": "13:00" }
+  var __studio_early_closings: Record<string, string> | undefined;
+  var __studio_lunch_breaks: Record<string, string> | undefined;
+  var __barber_off_dates: Record<string, boolean> | undefined;
+  var __barber_lunch_breaks: Record<string, string> | undefined;
 }
 
 function getAvailabilityFilePath(): string | null {
@@ -16,7 +16,7 @@ function getAvailabilityFilePath(): string | null {
   try {
     const path = require("path");
     return process.env.VERCEL || process.env.NODE_ENV === "production"
-      ? path.join("/tmp", "noah_availability.json")
+      ? path.join("/tmp", "pf_availability.json")
       : path.join(process.cwd(), "src", "data", "availability.json");
   } catch (_) {
     return null;
@@ -78,7 +78,7 @@ if (!global.__studio_closed_dates) {
 }
 
 /**
- * Verifica se uma data específica ("YYYY-MM-DD") está marcada como Fechada por Noah Ferreira.
+ * Verifica se uma data específica ("YYYY-MM-DD") está marcada como Fechada pelo gestor Pedro Figueira.
  */
 export function isDateClosed(dateStr: string): boolean {
   if (!global.__studio_closed_dates) global.__studio_closed_dates = {};
@@ -270,7 +270,11 @@ export function setBarberAvailable(barberId: string, available: boolean, dateStr
 
 export function getAllBarberAvailabilities(): Record<string, boolean> {
   return {
-    "barbeiro-noah": true,
-    "barbeiro-adrian": true,
+    "barbeiro-pedro": true,
+    "barbeiro-eric": true,
+    "barbeiro-lucas": true,
+    "barbeiro-tierry": true,
+    "barbeiro-matheus": true,
+    "barbeiro-gustavo": true,
   };
 }

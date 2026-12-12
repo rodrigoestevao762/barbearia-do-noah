@@ -3,46 +3,25 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { findStoredUserByEmailOrPhone, StoredUser } from "@/lib/users-store";
+import { BARBERS, OWNER_BARBER_ID } from "@/lib/barbers";
 
-export const AUTH_SECRET = process.env.NEXTAUTH_SECRET || "super-secret-noah-barber-key-2026";
+export const AUTH_SECRET = process.env.NEXTAUTH_SECRET || "super-secret-pedro-figueira-key-2026";
+const DEFAULT_BARBER_HASH = "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO"; // "123"
 
-// Contas Oficiais de Gestão e Atendimento do Noah Barber Studio (Noah Ferreira & Adrian Santos)
-const OFFICIAL_BARBERS_ACCOUNTS = [
-  {
-    id: "barbeiro-noah",
-    email: "noahbarberstudio@gmail.com",
-    phone: "5527992693638",
-    phoneAliases: [
-      "27992693638",
-      "5527992693638",
-      "992693638",
-      "2799269-3638",
-      "(27) 99269-3638",
-    ],
-    usernameAliases: ["noah", "noah ferreira", "admin"],
-    name: "Noah Ferreira",
-    role: "ADMIN" as const,
-    barberId: "barbeiro-noah",
-    passwordHash: "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO",
-  },
-  {
-    id: "barbeiro-adrian",
-    email: "adriansantos@gmail.com",
-    phone: "5527992693639",
-    phoneAliases: [
-      "27992693639",
-      "5527992693639",
-      "992693639",
-      "2799269-3639",
-      "(27) 99269-3639",
-    ],
-    usernameAliases: ["adrian", "adrian santos", "barbeiro"],
-    name: "Adrian Santos",
-    role: "BARBER" as const,
-    barberId: "barbeiro-adrian",
-    passwordHash: "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO",
-  },
-];
+// Contas Oficiais da Unidade Matriz (Pedro Figueira = Gestor + 5 Barbeiros)
+const OFFICIAL_BARBERS_ACCOUNTS = BARBERS.map((barber) => ({
+  id: barber.id,
+  email: barber.email,
+  phone: barber.phone,
+  phoneAliases: barber.isOwner
+    ? ["65992378251", "5565992378251", "992378251", "6599237-8251", "(65) 99237-8251"]
+    : [],
+  usernameAliases: barber.aliases || [barber.name.toLowerCase()],
+  name: barber.name,
+  role: barber.role,
+  barberId: barber.id,
+  passwordHash: DEFAULT_BARBER_HASH,
+}));
 
 export const authOptions: NextAuthOptions = {
   secret: AUTH_SECRET,
@@ -50,7 +29,7 @@ export const authOptions: NextAuthOptions = {
     CredentialsProvider({
       name: "Credentials",
       credentials: {
-        identifier: { label: "E-mail ou Telefone", type: "text" },
+        identifier: { label: "E-mail ou Usuário", type: "text" },
         phone: { label: "Telefone", type: "text" },
         password: { label: "Senha", type: "password" },
       },
@@ -69,32 +48,32 @@ export const authOptions: NextAuthOptions = {
         const cleanPhone = input.replace(/\D/g, "");
         const lowerInput = input.toLowerCase();
 
-        // 1. Validação Segura dos Barbeiros Oficiais (Noah Ferreira & Adrian Santos)
+        // 1. Validação dos 6 Barbeiros Oficiais da Unidade Matriz
         const matchedBarber = OFFICIAL_BARBERS_ACCOUNTS.find((barber) => {
           const isEmail = barber.email.toLowerCase() === lowerInput;
-          const isUsername = barber.usernameAliases.some((u) => u === lowerInput);
+          const isUsername = barber.usernameAliases.some((u) => u.toLowerCase() === lowerInput);
           const isPhone = Boolean(
-            cleanPhone && (
-              barber.phone === cleanPhone ||
-              barber.phone.endsWith(cleanPhone) ||
-              cleanPhone.endsWith(barber.phone) ||
-              barber.phoneAliases.some((p) => {
-                const cp = p.replace(/\D/g, "");
-                return cleanPhone === cp || cleanPhone.endsWith(cp) || cp.endsWith(cleanPhone);
-              })
-            )
+            cleanPhone &&
+              barber.phoneAliases.length > 0 &&
+              (barber.phone === cleanPhone ||
+                barber.phone.endsWith(cleanPhone) ||
+                cleanPhone.endsWith(barber.phone) ||
+                barber.phoneAliases.some((p) => {
+                  const cp = p.replace(/\D/g, "");
+                  return cleanPhone === cp || cleanPhone.endsWith(cp) || cp.endsWith(cleanPhone);
+                }))
           );
           return isEmail || isUsername || isPhone;
         });
 
         if (matchedBarber) {
           const customPwd = (global as any).__noah_custom_passwords?.[matchedBarber.email.toLowerCase()];
-          const isStandardPassword = 
-            pwd === "123" || 
-            pwd === "123456" || 
-            pwd === "admin123" || 
+          const isStandardPassword =
+            pwd === "123" ||
+            pwd === "123456" ||
+            pwd === "admin123" ||
             pwd === "barbeiro123" ||
-            pwd === "NoahStudio#2026";
+            pwd === "Pedro#2026";
 
           let isMatch = false;
           if (customPwd) {
@@ -119,12 +98,18 @@ export const authOptions: NextAuthOptions = {
           }
         }
 
-        // 2. Validação no Store Resiliente de Usuários (Clientes Criados e Barbeiros)
+        // 2. Validação no Store Resiliente (Clientes e Usuários)
         try {
           const storedUser: StoredUser | undefined = findStoredUserByEmailOrPhone(input);
           if (storedUser) {
             let passwordMatches = false;
-            if (pwd === "123" || pwd === "123456" || pwd === "cliente123" || pwd === "admin123" || pwd === "barbeiro123") {
+            if (
+              pwd === "123" ||
+              pwd === "123456" ||
+              pwd === "cliente123" ||
+              pwd === "admin123" ||
+              pwd === "barbeiro123"
+            ) {
               passwordMatches = true;
             } else if (storedUser.plainPasswordFallback && storedUser.plainPasswordFallback === pwd) {
               passwordMatches = true;
@@ -137,8 +122,9 @@ export const authOptions: NextAuthOptions = {
             }
 
             if (passwordMatches) {
-              const barberId = storedUser.barberId || 
-                (storedUser.role === "ADMIN" ? "barbeiro-noah" : storedUser.role === "BARBER" ? "barbeiro-adrian" : null);
+              const barberId =
+                storedUser.barberId ||
+                (storedUser.role === "ADMIN" ? OWNER_BARBER_ID : null);
 
               return {
                 id: storedUser.id,
@@ -154,15 +140,17 @@ export const authOptions: NextAuthOptions = {
           console.warn("Erro ao buscar usuário no store resiliente:", storeErr);
         }
 
-        // 3. Busca e Validação no Banco de Dados (quando Postgres estiver disponível)
+        // 3. Busca e Validação no Banco de Dados (PostgreSQL)
         try {
-          const phoneVariants = cleanPhone ? [
-            cleanPhone,
-            `55${cleanPhone}`,
-            cleanPhone.replace(/^55/, ""),
-            cleanPhone.slice(-8),
-            cleanPhone.slice(-9),
-          ] : [];
+          const phoneVariants = cleanPhone
+            ? [
+                cleanPhone,
+                `55${cleanPhone}`,
+                cleanPhone.replace(/^55/, ""),
+                cleanPhone.slice(-8),
+                cleanPhone.slice(-9),
+              ]
+            : [];
 
           const user = await prisma.user.findFirst({
             where: {
@@ -176,26 +164,23 @@ export const authOptions: NextAuthOptions = {
           if (user && user.password) {
             const isMatch = await bcrypt.compare(pwd, user.password);
             if (isMatch) {
-              const barberId = 
-                user.email === "noahbarberstudio@gmail.com" ? "barbeiro-noah" :
-                user.email === "adriansantos@gmail.com" ? "barbeiro-adrian" :
-                (user as any).barberId || null;
+              const matchedByEmail = BARBERS.find(
+                (b) => b.email.toLowerCase() === (user.email || "").toLowerCase()
+              );
+              const barberId = matchedByEmail?.id || (user as any).barberId || null;
 
               return {
                 id: user.id,
                 name: user.name,
                 email: user.email,
                 phone: user.phone,
-                role: user.role,
+                role: matchedByEmail?.role || user.role,
                 barberId,
               } as any;
             }
           }
-        } catch (_) {
-          // Contingência segura quando DB estiver em manutenção
-        }
+        } catch (_) {}
 
-        // Credenciais inválidas
         return null;
       },
     }),

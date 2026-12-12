@@ -7,7 +7,8 @@ import { useState, useEffect, useId, useCallback, useRef } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
 import { getDisplayTime, getBrazilDateAndTimeString } from "@/lib/timezone";
-import LogoLasBarber from "@/components/LogoLasBarber";
+import { BARBERS, OWNER_BARBER_ID, isOwnerBarberId } from "@/lib/barbers";
+import LogoPedroFigueira from "@/components/LogoPedroFigueira";
 
 function formatNotificationDate(dateInput?: string | Date): string {
   if (!dateInput) return "";
@@ -33,9 +34,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const userRole = (session?.user as any)?.role || "ADMIN";
   const userEmail = session?.user?.email?.toLowerCase();
-  const userBarberId = (session?.user as any)?.barberId;
-  const isAdrian = userEmail === "adriansantos@gmail.com" || userBarberId === "barbeiro-adrian" || userRole === "BARBER";
-  const isAdmin = !isAdrian && userRole === "ADMIN";
+  const userBarberId = (session?.user as any)?.barberId as string | undefined;
+  const resolvedBarberId = userBarberId || BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id || OWNER_BARBER_ID;
+  const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId));
+  const isAdmin = !isEmployee && userRole === "ADMIN";
 
   // Proteção de segurança: redireciona clientes ou não autenticados
   useEffect(() => {
@@ -142,8 +144,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { id: "/dashboard/settings", icon: Settings, label: "Meu Perfil", shortLabel: "Perfil" },
       ];
 
-  const userName = (session?.user?.name || "Noah Ferreira").toUpperCase();
-  const userInitial = (session?.user?.name || "L")[0].toUpperCase();
+  const userName = (session?.user?.name || "Pedro Figueira").toUpperCase();
+  const userInitial = (session?.user?.name || "P")[0].toUpperCase();
 
   return (
     <div className="min-h-screen bg-[#050608] text-white relative overflow-x-clip font-sans selection:bg-[#DFBA73] selection:text-black">
@@ -155,7 +157,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Floating Sidebar (Desktop) */}
       <nav className="hidden md:flex fixed left-8 top-1/2 -translate-y-1/2 h-[80vh] w-20 flex-col items-center py-10 bg-[#080A0E]/90 border border-white/10 backdrop-blur-2xl rounded-3xl z-50 shadow-2xl">
         <Link href="/" className="mb-auto group relative" title="Voltar ao Site">
-          <LogoLasBarber variant="emblem" size={38} className="group-hover:scale-110 transition-transform duration-500" />
+          <LogoPedroFigueira variant="emblem" size={38} className="group-hover:scale-110 transition-transform duration-500" />
         </Link>
 
         <div className="flex flex-col gap-6">
@@ -214,10 +216,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           className="flex items-center gap-2.5 cursor-pointer"
           title="Voltar ao topo"
         >
-          <LogoLasBarber variant="emblem" size={28} />
+          <LogoPedroFigueira variant="emblem" size={28} />
           <div className="flex flex-col">
-            <span className="text-xs font-serif font-bold text-white tracking-widest uppercase">NOAH STUDIO</span>
-            <span className="text-[9px] font-mono text-[#DFBA73] font-bold tracking-wider">PAINEL DO BARBEIRO</span>
+            <span className="text-xs font-serif font-bold text-white tracking-widest uppercase">PEDRO FIGUEIRA</span>
+            <span className="text-[9px] font-mono text-[#DFBA73] font-bold tracking-wider">UNIDADE MATRIZ</span>
           </div>
         </Link>
 
@@ -291,7 +293,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="text-[10px] bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 shadow-md shadow-[#DFBA73]/20 font-mono">
-              <Shield className="w-3.5 h-3.5 text-black" /> {isAdmin ? "PROPRIETÁRIO (DONO)" : "BARBEIRO DA EQUIPE"}
+              <Shield className="w-3.5 h-3.5 text-black" /> {isAdmin ? "GESTOR DA BARBEARIA" : "BARBEIRO DA EQUIPE"}
             </span>
           </div>
           <motion.h1 
@@ -299,7 +301,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             animate={{ opacity: 1, y: 0 }}
             className="text-3xl md:text-5xl font-serif text-white tracking-tight"
           >
-            {greeting}, <span className="text-[#F5D799] italic">{userName} {isAdmin ? "(DONO)" : ""}</span>
+            {greeting}, <span className="text-[#F5D799] italic">{userName} {isAdmin ? "(GESTOR)" : ""}</span>
           </motion.h1>
           <motion.p 
             initial={{ opacity: 0 }}
@@ -308,8 +310,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             className="text-gray-300 text-xs md:text-sm mt-1.5 font-light"
           >
             {isAdmin 
-              ? "Painel Administrativo Noah Barber Studio · Controle total da barbearia, equipe e faturamento." 
-              : "Painel do Barbeiro Noah Barber Studio · Meus atendimentos, comissões e horários."}
+              ? "Painel Administrativo Pedro Figueira Barbearia (Unidade Matriz) · Controle total da equipe e faturamento." 
+              : "Painel do Barbeiro Pedro Figueira Barbearia (Unidade Matriz) · Meus atendimentos, comissões e horários."}
           </motion.p>
         </div>
 
@@ -353,7 +355,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               {userInitial}
             </div>
             <span className="text-xs font-mono font-semibold text-gray-200">
-              {session?.user?.name || "Noah Ferreira"} {isAdmin ? "(Dono)" : ""}
+              {session?.user?.name || "Pedro Figueira"} {isAdmin ? "(Gestor)" : ""}
             </span>
           </div>
         </div>

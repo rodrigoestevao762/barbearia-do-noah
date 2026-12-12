@@ -8,7 +8,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { BARBERS } from "@/lib/barbers";
+import { BARBERS, OWNER_BARBER_ID, isOwnerBarberId } from "@/lib/barbers";
 
 type BarberRevenue = {
   id?: string;
@@ -38,14 +38,15 @@ export default function FechamentoPage() {
   const router = useRouter();
   const userRole = (session?.user as any)?.role || "ADMIN";
   const userEmail = session?.user?.email?.toLowerCase();
-  const userBarberId = (session?.user as any)?.barberId;
-  const isAdrian = userEmail === "adriansantos@gmail.com" || userBarberId === "barbeiro-adrian" || userRole === "BARBER";
-  const isAdmin = !isAdrian && userRole === "ADMIN";
+  const userBarberId = (session?.user as any)?.barberId as string | undefined;
+  const resolvedBarberId =
+    userBarberId || BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id || OWNER_BARBER_ID;
+  const isEmployee = userRole === "BARBER" || !isOwnerBarberId(resolvedBarberId);
+  const isAdmin = !isEmployee && userRole === "ADMIN";
 
   const [data, setData] = useState<FechamentoData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Redireciona Adrian automaticamente para seu próprio caixa pessoal
   useEffect(() => {
     if (!isAdmin) {
       router.replace("/dashboard/financeiro");
@@ -88,7 +89,7 @@ export default function FechamentoPage() {
     const result = await closeCashRegister({
       totalRevenue: data.totalRevenue,
       barberRevenues: JSON.stringify(data.barberRevenues),
-      closedBy: session?.user?.name || "Noah Ferreira (Dono)",
+      closedBy: session?.user?.name || "Pedro Figueira (Gestor)",
       dateStr: selectedDate,
     });
 
@@ -108,7 +109,7 @@ export default function FechamentoPage() {
         <div>
           <h2 className="text-3xl font-serif text-white">Acesso Restrito ao Gestor</h2>
           <p className="text-gray-400 text-sm mt-2 max-w-md mx-auto leading-relaxed">
-            O fechamento oficial do caixa do estúdio é uma função exclusiva de Noah Ferreira.
+            O fechamento oficial do caixa da Unidade Matriz é exclusivo do gestor Pedro Figueira.
           </p>
         </div>
         <Link
@@ -134,7 +135,6 @@ export default function FechamentoPage() {
 
   return (
     <div className="max-w-5xl mx-auto pb-16 space-y-8">
-      {/* HEADER OFICIAL PADRÃO LAS BARBER STUDIO */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/10 pb-6">
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -146,7 +146,7 @@ export default function FechamentoPage() {
             Fechamento de <span className="text-[#F5D799] italic">Caixa</span>
           </h2>
           <p className="text-xs text-gray-400 mt-1 font-light">
-            Conferência final do dia com repasse de 55% para Noah Ferreira (Dono) e 45% para Adrian Santos (Funcionário).
+            Conferência final da Unidade Matriz · Equipe 48% serviços gerais e 40% coloração/química.
           </p>
         </div>
 
@@ -161,7 +161,6 @@ export default function FechamentoPage() {
         </div>
       </div>
 
-      {/* BANNER SE CAIXA ESTIVER FECHADO */}
       {isClosed && (
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }}
@@ -182,9 +181,7 @@ export default function FechamentoPage() {
         </motion.div>
       )}
 
-      {/* 3 CARDS DE FATURAMENTO: BRUTO, ADRIAN (45%) E NOAH DONO (55%) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Card 1: Faturamento Bruto */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -204,11 +201,10 @@ export default function FechamentoPage() {
             </div>
           </div>
           <p className="text-[11px] text-gray-400 font-light">
-            Soma de todos os cortes realizados no dia.
+            Soma de todos os atendimentos concluídos na Unidade Matriz.
           </p>
         </motion.div>
 
-        {/* Card 2: Repasse Adrian Santos (45%) - Tema Âmbar / Ouro */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -221,7 +217,7 @@ export default function FechamentoPage() {
             </div>
             <div>
               <p className="text-[#F5D799] text-[10px] uppercase font-mono tracking-widest font-bold">
-                ADRIAN SANTOS (45%)
+                COMISSÕES DA EQUIPE
               </p>
               <h3 className="text-2xl md:text-3xl font-serif text-[#DFBA73] tracking-tight mt-0.5">
                 R$ {data.totalCommissions.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
@@ -229,11 +225,10 @@ export default function FechamentoPage() {
             </div>
           </div>
           <p className="text-[11px] text-[#DFBA73]/70 font-light">
-            Comissão do funcionário Adrian Santos (45% de seus atendimentos).
+            48% serviços gerais · 40% coloração e química para os 5 barbeiros.
           </p>
         </motion.div>
 
-        {/* Card 3: Noah Ferreira (Dono · 55%) - Tema Verde Esmeralda */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -246,7 +241,7 @@ export default function FechamentoPage() {
             </div>
             <div>
               <p className="text-emerald-300 text-[10px] uppercase font-mono tracking-widest font-bold">
-                NOAH FERREIRA (DONO · 55%)
+                BARBEARIA · PEDRO FIGUEIRA
               </p>
               <h3 className="text-2xl md:text-3xl font-serif text-emerald-400 tracking-tight mt-0.5">
                 R$ {data.houseShare.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
@@ -254,99 +249,90 @@ export default function FechamentoPage() {
             </div>
           </div>
           <p className="text-[11px] text-emerald-300/70 font-light">
-            Faturamento retido por Noah (Dono): sua produção + 55% de Adrian.
+            Produção própria de Pedro + parte da casa (52% geral / 60% química).
           </p>
         </motion.div>
       </div>
 
-      {/* DETALHAMENTO POR PROFISSIONAL */}
       <div className="space-y-4">
         <h3 className="text-xl font-serif text-white flex items-center gap-2">
-          Detalhamento por Profissional
+          Detalhamento por Profissional (6 Barbeiros)
         </h3>
 
         <div className="space-y-4">
-          {data.barberRevenues.length === 0 ? (
-            <p className="text-gray-500 italic p-6 bg-white/[0.02] rounded-3xl border border-white/5 font-light">
-              Nenhum faturamento registrado nesta data ({selectedDate.split("-").reverse().join("/")}).
-            </p>
-          ) : (
-            data.barberRevenues.map((barber: BarberRevenue, idx: number) => {
-              const isOwner = barber.isOwner;
-              return (
-                <motion.div
-                  key={barber.id || idx}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.05 * idx }}
-                  className="bg-[#080A0E] border border-white/10 hover:border-white/20 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6 transition-all shadow-lg"
-                >
-                  <div className="flex items-center gap-4">
-                    {/* Avatar do Barbeiro */}
-                    <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
-                      {barber.avatar ? (
-                        <Image
-                          src={barber.avatar}
-                          alt={barber.name}
-                          fill
-                          className="object-cover object-top"
-                          sizes="56px"
-                        />
-                      ) : (
-                        <Shield className="w-6 h-6 text-[#DFBA73]" />
-                      )}
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <h4 className="text-white font-serif font-bold text-lg">
-                          {barber.name} {isOwner ? "(Dono)" : ""}
-                        </h4>
-                        {isOwner ? (
-                          <span className="text-[10px] uppercase font-bold font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-[#DFBA73]/20 border border-[#DFBA73]/40 text-[#F5D799]">
-                            DONO · 55%
-                          </span>
-                        ) : (
-                          <span className="text-[10px] uppercase font-bold font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300">
-                            FUNCIONÁRIO · 45%
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-400 mt-0.5 font-light">
-                        {isOwner ? "Proprietário da Barbearia" : "Barbeiro da Equipe"}
-                      </p>
-                    </div>
+          {data.barberRevenues.map((barber: BarberRevenue, idx: number) => {
+            const isOwner = barber.isOwner;
+            return (
+              <motion.div
+                key={barber.id || idx}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.04 * idx }}
+                className="bg-[#080A0E] border border-white/10 hover:border-white/20 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6 transition-all shadow-lg"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
+                    {barber.avatar ? (
+                      <Image
+                        src={barber.avatar}
+                        alt={barber.name}
+                        fill
+                        className="object-cover object-center"
+                        sizes="56px"
+                      />
+                    ) : (
+                      <Shield className="w-6 h-6 text-[#DFBA73]" />
+                    )}
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-6 md:gap-8 border-t sm:border-t-0 border-white/5 pt-3 sm:pt-0">
-                    <div>
-                      <p className="text-[10px] text-gray-400 uppercase font-mono tracking-wider">
-                        PRODUÇÃO BRUTA: R$ {barber.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                      </p>
+                  <div>
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h4 className="text-white font-serif font-bold text-lg">
+                        {barber.name} {isOwner ? "(Gestor)" : ""}
+                      </h4>
                       {isOwner ? (
-                        <h5 className="text-xl font-serif text-emerald-400 font-bold mt-0.5">
-                          Produção do Dono: R$ {barber.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                        </h5>
+                        <span className="text-[10px] uppercase font-bold font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-[#DFBA73]/20 border border-[#DFBA73]/40 text-[#F5D799]">
+                          GESTOR · 100%
+                        </span>
                       ) : (
-                        <h5 className="text-xl font-serif text-[#DFBA73] font-bold mt-0.5">
-                          Comissão (45%): R$ {barber.commission.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                        </h5>
-                      )}
-                      {!isOwner && (
-                        <p className="text-[11px] text-emerald-400 font-mono mt-0.5">
-                          Repasse Dono Noah (55%): + R$ {(barber.houseShare || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                        </p>
+                        <span className="text-[10px] uppercase font-bold font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300">
+                          48% GERAL · 40% QUÍMICA
+                        </span>
                       )}
                     </div>
+                    <p className="text-xs text-gray-400 mt-0.5 font-light">
+                      {isOwner ? "Gestor da Unidade Matriz" : "Barbeiro da Equipe"} · {barber.aptsCount || 0} atendimentos
+                    </p>
                   </div>
-                </motion.div>
-              );
-            })
-          )}
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-6 md:gap-8 border-t sm:border-t-0 border-white/5 pt-3 sm:pt-0">
+                  <div>
+                    <p className="text-[10px] text-gray-400 uppercase font-mono tracking-wider">
+                      PRODUÇÃO BRUTA: R$ {barber.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    </p>
+                    {isOwner ? (
+                      <h5 className="text-xl font-serif text-emerald-400 font-bold mt-0.5">
+                        Produção do Gestor: R$ {barber.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      </h5>
+                    ) : (
+                      <h5 className="text-xl font-serif text-[#DFBA73] font-bold mt-0.5">
+                        Comissão: R$ {barber.commission.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      </h5>
+                    )}
+                    {!isOwner && (
+                      <p className="text-[11px] text-emerald-400 font-mono mt-0.5">
+                        Parte Barbearia: + R$ {(barber.houseShare || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       </div>
 
-      {/* BOTÃO DE REGISTRO DO FECHAMENTO PADRÃO NOAH BARBER STUDIO */}
       {!isClosed ? (
         <button
           onClick={handleClose}

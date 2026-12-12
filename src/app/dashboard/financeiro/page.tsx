@@ -21,7 +21,7 @@ import {
   UserPlus,
   ArrowLeft,
 } from "lucide-react";
-import { BARBERS, BARBER_COMMISSION_RATE, HOUSE_COMMISSION_RATE } from "@/lib/barbers";
+import { BARBERS, OWNER_BARBER_ID, getBarberById, isOwnerBarberId } from "@/lib/barbers";
 import { formatMonthLong, getBrazilNow } from "@/lib/timezone";
 import WalkInModal from "@/components/WalkInModal";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
@@ -47,10 +47,13 @@ interface FixedExpenseItem {
 export default function FinanceiroPage() {
   const { data: session } = useSession();
   const userRole = (session?.user as any)?.role || "ADMIN";
-  const userEmail = session?.user?.email?.toLowerCase();
-  const userBarberId = (session?.user as any)?.barberId;
-  const isAdrian = userEmail === "adriansantos@gmail.com" || userBarberId === "barbeiro-adrian" || userRole === "BARBER";
-  const isAdmin = !isAdrian && userRole === "ADMIN";
+  const userBarberId = (session?.user as any)?.barberId as string | undefined;
+  const isEmployee = userRole === "BARBER" || (Boolean(userBarberId) && !isOwnerBarberId(userBarberId));
+  const isAdmin = !isEmployee && userRole === "ADMIN";
+  const resolvedBarberId = isEmployee
+    ? (userBarberId && BARBERS.some((b) => b.id === userBarberId) ? userBarberId : BARBERS[1].id)
+    : OWNER_BARBER_ID;
+  const currentUserBarber = getBarberById(resolvedBarberId);
 
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
@@ -58,16 +61,16 @@ export default function FinanceiroPage() {
     setMounted(true);
   }, []);
 
-  // Filter Tabs: 'all' (VISÃO GERAL CASA), 'barbeiro-noah' (NOAH DONO), 'barbeiro-adrian' (ADRIAN 45%)
-  const [activeTab, setActiveTab] = useState<string>(() => (isAdrian ? "barbeiro-adrian" : "all"));
+  // Filter Tabs: 'all' (VISÃO GERAL MATRIZ), 'barbeiro-pedro' (GESTOR), ou qualquer barbeiro da equipe
+  const [activeTab, setActiveTab] = useState<string>(() => (isEmployee ? resolvedBarberId : "all"));
 
   useEffect(() => {
-    if (isAdrian) {
-      setActiveTab("barbeiro-adrian");
+    if (isEmployee) {
+      setActiveTab(resolvedBarberId);
       setExpenseCategory("VALE");
-      setExpenseBarber("Adrian Santos");
+      setExpenseBarberId(resolvedBarberId);
     }
-  }, [isAdrian]);
+  }, [isEmployee, resolvedBarberId]);
 
   // Date filter (padrão dia de hoje) e Mês selecionado
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -95,7 +98,7 @@ export default function FinanceiroPage() {
   const [expenseDesc, setExpenseDesc] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseCategory, setExpenseCategory] = useState<"FIXA" | "INSUMOS" | "VALE" | "OUTROS">("VALE");
-  const [expenseBarber, setExpenseBarber] = useState("Adrian Santos");
+  const [expenseBarberId, setExpenseBarberId] = useState<string>(BARBERS[1]?.id || OWNER_BARBER_ID);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
 
   // Despesas Fixas da Barbearia
@@ -123,7 +126,7 @@ export default function FinanceiroPage() {
   const loadFinanceData = async (dateStr: string, monthStr: string) => {
     setLoading(true);
     try {
-      const barberParam = isAdrian ? "barbeiro-adrian" : (activeTab !== "all" ? activeTab : "all");
+      const barberParam = isEmployee ? resolvedBarberId : (activeTab !== "all" ? activeTab : "all");
       const [dashRes, expRes] = await Promise.all([
         fetch(`/api/dashboard?date=${dateStr}&month=${monthStr}&barberId=${barberParam}`, { cache: "no-store" }),
         fetch(`/api/expenses?month=${monthStr}`, { cache: "no-store" }),
@@ -141,7 +144,7 @@ export default function FinanceiroPage() {
 
       // Load fixed expenses template from local storage (apenas gestor precisa)
       if (isAdmin) {
-        const storedFixed = localStorage.getItem("noah_fixed_expenses");
+        const storedFixed = localStorage.getItem("pf_fixed_expenses");
         if (storedFixed) {
           try {
             setFixedExpenses(JSON.parse(storedFixed));
@@ -157,7 +160,7 @@ export default function FinanceiroPage() {
 
   useEffect(() => {
     loadFinanceData(selectedDate, selectedMonth);
-  }, [selectedDate, selectedMonth, activeTab, isAdrian]);
+  }, [selectedDate, selectedMonth, activeTab, isEmployee, resolvedBarberId]);
 
   // Adicionar saída / despesa / vale no PostgreSQL
   const handleAddExpense = async (e: React.FormEvent) => {
@@ -165,12 +168,10 @@ export default function FinanceiroPage() {
     if (!expenseDesc || !expenseAmount || isSavingExpense) return;
     setIsSavingExpense(true);
 
-    const targetBarberId = isAdrian
-      ? "barbeiro-adrian"
+    const targetBarberId = isEmployee
+      ? resolvedBarberId
       : expenseCategory === "VALE"
-      ? expenseBarber === "Adrian Santos"
-        ? "barbeiro-adrian"
-        : "barbeiro-noah"
+      ? (expenseBarberId || OWNER_BARBER_ID)
       : "studio";
 
     try {
@@ -180,7 +181,7 @@ export default function FinanceiroPage() {
         body: JSON.stringify({
           description: expenseDesc,
           amount: parseFloat(expenseAmount),
-          category: isAdrian ? "VALE" : expenseCategory,
+          category: isEmployee ? "VALE" : expenseCategory,
           barberId: targetBarberId,
           date: selectedDate.startsWith(selectedMonth) ? selectedDate : `${selectedMonth}-01`,
         }),
@@ -252,7 +253,7 @@ export default function FinanceiroPage() {
 
     const updated = [...fixedExpenses, item];
     setFixedExpenses(updated);
-    localStorage.setItem("noah_fixed_expenses", JSON.stringify(updated));
+    localStorage.setItem("pf_fixed_expenses", JSON.stringify(updated));
     setNewFixedTitle("");
     setNewFixedAmount("");
     setToastMessage(`Despesa fixa "${item.title}" adicionada.`);
@@ -261,60 +262,69 @@ export default function FinanceiroPage() {
   const handleDeleteFixedExpense = (id: number) => {
     const updated = fixedExpenses.filter((f) => f.id !== id);
     setFixedExpenses(updated);
-    localStorage.setItem("noah_fixed_expenses", JSON.stringify(updated));
+    localStorage.setItem("pf_fixed_expenses", JSON.stringify(updated));
   };
 
   // Cálculos baseados na aba ativa:
   const barberBreakdown: any[] = dashboardData?.barberBreakdown || [];
-  const noahBreakdown = barberBreakdown.find((b) => b.id === "barbeiro-noah") || { revenue: 0, commission: 0, houseShare: 0 };
-  const adrianBreakdown = barberBreakdown.find((b) => b.id === "barbeiro-adrian") || { revenue: 0, commission: 0, houseShare: 0 };
+  const ownerBreakdown = barberBreakdown.find((b) => b.id === OWNER_BARBER_ID) || { revenue: 0, commission: 0, houseShare: 0 };
 
   const totalGrossTeam = dashboardData?.totalGrossShop ?? 0;
-  const totalCommissionsToPay = dashboardData?.totalCommissionsToPay ?? (Math.round(totalGrossTeam * BARBER_COMMISSION_RATE * 100) / 100);
-  const totalContaAdmin = dashboardData?.houseNetProfit ?? (Math.round(totalGrossTeam * HOUSE_COMMISSION_RATE * 100) / 100);
+  const totalCommissionsToPay = dashboardData?.totalCommissionsToPay ?? 0;
+  const totalContaAdmin = dashboardData?.houseNetProfit ?? 0;
 
   // Despesas filtradas por dia vs mês
   const dayExpenses = expenses.filter((e) => e.date.slice(0, 10) === selectedDate);
   const studioDayOutflows = dayExpenses
-    .filter((e) => e.barberId !== "barbeiro-adrian")
+    .filter((e) => !e.barberId || e.barberId === "studio" || isOwnerBarberId(e.barberId))
     .reduce((acc, curr) => acc + curr.amount, 0);
 
-  // Valores dinâmicos por aba para o Dono (Dia)
+  const isEmployeeTab = isEmployee || (activeTab !== "all" && !isOwnerBarberId(activeTab));
+  const activeTabBarber = getBarberById(
+    isEmployee ? resolvedBarberId : activeTab === "all" ? OWNER_BARBER_ID : activeTab
+  );
+
+  // Valores dinâmicos por aba para o Gestor (Dia)
   let displayEntradas = totalGrossTeam;
   let displayComissoes = totalCommissionsToPay;
   let displayAdmin = totalContaAdmin;
   let displaySaldoLiquido = totalContaAdmin - studioDayOutflows;
 
-  if (activeTab === "barbeiro-noah") {
-    displayEntradas = noahBreakdown.revenue || 0;
-    displayComissoes = 0; // Noah é dono
-    displayAdmin = noahBreakdown.revenue || 0;
-    displaySaldoLiquido = (noahBreakdown.revenue || 0) - studioDayOutflows;
-  } else if (activeTab === "barbeiro-adrian") {
-    displayEntradas = adrianBreakdown.revenue || 0;
-    displayComissoes = adrianBreakdown.commission || Math.round((adrianBreakdown.revenue || 0) * 0.45 * 100) / 100;
-    displayAdmin = Math.round((adrianBreakdown.revenue || 0) * 0.55 * 100) / 100;
-    displaySaldoLiquido = displayAdmin;
+  if (activeTab === OWNER_BARBER_ID) {
+    displayEntradas = ownerBreakdown.revenue || 0;
+    displayComissoes = 0; // Pedro Figueira é Gestor (100%)
+    displayAdmin = ownerBreakdown.revenue || 0;
+    displaySaldoLiquido = (ownerBreakdown.revenue || 0) - studioDayOutflows;
+  } else if (activeTab !== "all") {
+    const selectedEmpBreakdown = barberBreakdown.find((b) => b.id === activeTab) || { revenue: 0, commission: 0, houseShare: 0 };
+    const selectedEmpDayVales = dayExpenses
+      .filter((e) => e.barberId === activeTab)
+      .reduce((acc, curr) => acc + curr.amount, 0);
+    displayEntradas = selectedEmpBreakdown.revenue || 0;
+    displayComissoes = selectedEmpBreakdown.commission || 0;
+    displayAdmin = selectedEmpBreakdown.houseShare || 0;
+    displaySaldoLiquido = displayComissoes - selectedEmpDayVales;
   }
 
-  // Cálculos exclusivos para o Adrian (sem vazamento de dados do dono)
+  // Cálculos exclusivos para o barbeiro funcionário logado (isolamento de caixa)
   const scopedExpenses = expenseScopeView === "day" ? dayExpenses : expenses;
-  const displayedExpenses = isAdrian
-    ? scopedExpenses.filter((e) => e.barberId === "barbeiro-adrian")
+  const displayedExpenses = isEmployee
+    ? scopedExpenses.filter((e) => e.barberId === resolvedBarberId)
     : scopedExpenses;
 
-  const totalAdrianDayVales = dayExpenses
-    .filter((e) => e.barberId === "barbeiro-adrian")
+  const totalEmpDayVales = dayExpenses
+    .filter((e) => e.barberId === resolvedBarberId)
     .reduce((acc, curr) => acc + curr.amount, 0);
 
-  const adrianGross = adrianBreakdown.revenue || 0;
-  const adrianCommission = adrianBreakdown.commission || Math.round(adrianGross * 0.45 * 100) / 100;
-  const adrianNetPayout = adrianCommission - totalAdrianDayVales;
+  const empGross = dashboardData?.revenue ?? 0;
+  const empCommission = dashboardData?.myCommission ?? 0;
+  const empNetPayout = empCommission - totalEmpDayVales;
 
   const totalFixedMonthly = fixedExpenses.reduce((acc, curr) => acc + curr.amount, 0);
 
   // Balanço Mensal completo (vindo direto da API com dados reais do PostgreSQL)
   const monthly = dashboardData?.monthlySummary || null;
+  const activeBarberMonthly = monthly?.barbersMonthly?.find((b: any) => b.id === activeTab) || null;
   let monthGross = 0;
   let monthNetProd = 0;
   let monthExpenses = 0;
@@ -328,30 +338,30 @@ export default function FinanceiroPage() {
   const isCurrentMonth = selectedMonth === currentBrazilMonth;
 
   if (monthly) {
-    if (isAdrian) {
+    if (isEmployee) {
       monthGross = monthly.grossRevenue ?? 0;
       monthNetProd = monthly.netProduction ?? 0;
       monthExpenses = monthly.expenses ?? 0;
       monthNetProfit = monthly.netProfit ?? 0;
       monthExpected = monthly.expectedNetRevenue ?? monthly.expectedRevenue ?? 0;
       monthCompletedCount = monthly.completedCount ?? 0;
-    } else if (activeTab === "barbeiro-noah") {
-      monthGross = monthly.noah?.gross ?? 0;
-      monthNetProd = monthly.noah?.ownPlusHouseShare ?? 0;
-      monthExpenses = monthly.noah?.expenses ?? 0;
+    } else if (activeTab === OWNER_BARBER_ID) {
+      monthGross = monthly.owner?.gross ?? 0;
+      monthNetProd = monthly.owner?.ownPlusHouseShare ?? 0;
+      monthExpenses = monthly.owner?.expenses ?? monthly.studioExpenses ?? 0;
       monthNetProfit = monthly.studioNetProfit ?? 0;
-      monthExpected = monthly.noah?.expected ?? 0;
-      monthCompletedCount = monthly.noah?.completedCount ?? 0;
-    } else if (activeTab === "barbeiro-adrian") {
-      monthGross = monthly.adrian?.gross ?? 0;
-      monthNetProd = monthly.adrian?.commission ?? 0;
-      monthExpenses = monthly.adrian?.vales ?? 0;
-      monthNetProfit = monthly.adrian?.netProfit ?? 0;
-      monthExpected = monthly.adrian?.expectedCommission ?? 0;
-      monthCompletedCount = monthly.adrian?.completedCount ?? 0;
+      monthExpected = monthly.owner?.expected ?? 0;
+      monthCompletedCount = monthly.owner?.completedCount ?? 0;
+    } else if (activeTab !== "all" && activeBarberMonthly) {
+      monthGross = activeBarberMonthly.gross ?? 0;
+      monthNetProd = activeBarberMonthly.commission ?? 0;
+      monthExpenses = activeBarberMonthly.vales ?? 0;
+      monthNetProfit = activeBarberMonthly.netProfit ?? 0;
+      monthExpected = activeBarberMonthly.expectedCommission ?? 0;
+      monthCompletedCount = activeBarberMonthly.completedCount ?? 0;
     } else {
       monthGross = monthly.studioGross ?? 0;
-      monthNetProd = monthly.noahNetProduction ?? 0;
+      monthNetProd = monthly.ownerNetProduction ?? 0;
       monthExpenses = monthly.studioExpenses ?? 0;
       monthNetProfit = monthly.studioNetProfit ?? 0;
       monthExpected = monthly.studioExpected ?? 0;
@@ -360,13 +370,13 @@ export default function FinanceiroPage() {
   }
 
   // Gastos por Categoria no Mês
-  const activeCatTotals = isAdrian
+  const activeCatTotals = isEmployee
     ? monthly?.expensesByCategory || { INSUMOS: 0, FIXA: 0, VALE: 0, OUTROS: 0 }
-    : activeTab === "barbeiro-adrian"
-    ? monthly?.adrian?.expensesByCategory || { INSUMOS: 0, FIXA: 0, VALE: 0, OUTROS: 0 }
+    : isEmployeeTab
+    ? activeBarberMonthly?.expensesByCategory || { INSUMOS: 0, FIXA: 0, VALE: 0, OUTROS: 0 }
     : monthly?.expensesByCategory || { INSUMOS: 0, FIXA: 0, VALE: 0, OUTROS: 0 };
 
-  const categoryCards = isAdrian || activeTab === "barbeiro-adrian"
+  const categoryCards = isEmployeeTab
     ? [
         { key: "VALE", label: "Vales & Adiantamentos", amount: activeCatTotals.VALE ?? 0 },
         { key: "OUTROS", label: "Outros Custos", amount: activeCatTotals.OUTROS ?? 0 },
@@ -384,7 +394,7 @@ export default function FinanceiroPage() {
   // Faturamento Dia a Dia (01 até o último dia do mês)
   const rawDailyBreakdown: any[] = monthly?.dailyBreakdown || [];
   const normalizedDailyRows = rawDailyBreakdown.map((item: any) => {
-    if (isAdrian) {
+    if (isEmployee) {
       return {
         date: item.date,
         day: item.day,
@@ -403,22 +413,22 @@ export default function FinanceiroPage() {
     }
 
     const slice =
-      activeTab === "barbeiro-noah"
-        ? item.noah
-        : activeTab === "barbeiro-adrian"
-        ? item.adrian
+      activeTab === OWNER_BARBER_ID
+        ? item.owner
+        : activeTab !== "all"
+        ? item.byBarber?.[activeTab]
         : item.studio;
 
     const sGross = slice?.gross ?? 0;
-    const sExpenses = activeTab === "barbeiro-adrian" ? slice?.vales ?? 0 : slice?.expenses ?? 0;
+    const sExpenses = isEmployeeTab ? slice?.vales ?? 0 : slice?.expenses ?? 0;
     return {
       date: item.date,
       day: item.day,
       dayStr: item.dayStr,
       weekday: item.weekday,
       gross: sGross,
-      expected: activeTab === "barbeiro-adrian" ? slice?.expectedCommission ?? 0 : slice?.expected ?? 0,
-      netProduction: activeTab === "barbeiro-adrian" ? slice?.commission ?? 0 : slice?.noahProduction ?? slice?.netProduction ?? 0,
+      expected: isEmployeeTab ? slice?.expectedCommission ?? slice?.expected ?? 0 : slice?.expected ?? 0,
+      netProduction: isEmployeeTab ? slice?.commission ?? 0 : slice?.ownerProduction ?? slice?.netProduction ?? 0,
       expenses: sExpenses,
       net: slice?.net ?? 0,
       grossAccumulated: slice?.grossAccumulated ?? 0,
@@ -457,7 +467,7 @@ export default function FinanceiroPage() {
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <span className="text-[10px] bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 font-mono shadow-lg shadow-[#DFBA73]/20">
-              <Shield className="w-3 h-3" /> {isAdmin ? "GESTÃO GERAL DO DONO • 55% Noah • 45% Adrian" : "BARBEIRO DA EQUIPE • MINHA COMISSÃO: 45%"}
+              <Shield className="w-3 h-3" /> {isAdmin ? "GESTÃO GERAL UNIDADE MATRIZ • 48% GERAL / 40% QUÍMICA" : "BARBEIRO MATRIZ • 48% GERAL / 40% QUÍMICA"}
             </span>
           </div>
 
@@ -473,12 +483,12 @@ export default function FinanceiroPage() {
             )}
           </h2>
           <p className="text-sm text-[#F5D799] font-medium mt-1">
-            {isAdmin ? "Produção Bruta, Despesas & Lucro Líquido" : "Minha Produção, Vales & Comissão Líquida (45%)"}
+            {isAdmin ? "Produção Bruta, Despesas & Lucro Líquido" : "Minha Produção, Vales & Comissão Líquida (48% / 40%)"}
           </p>
           <p className="text-gray-400 mt-0.5 text-xs font-light">
             {isAdmin
-              ? "Controle completo de faturamento bruto, despesas e lucro líquido mensal e diário do estúdio."
-              : "Controle completo da sua produção bruta, comissão de 45%, vales e saldo líquido mensal e diário."}
+              ? "Controle completo de faturamento bruto, despesas e lucro líquido mensal e diário da Unidade Matriz."
+              : "Controle completo da sua produção bruta, comissão de 48% geral / 40% química, vales e saldo líquido mensal e diário."}
           </p>
         </div>
 
@@ -558,11 +568,11 @@ export default function FinanceiroPage() {
           <button
             type="button"
             onClick={() => {
-              if (isAdmin && activeTab !== "barbeiro-adrian") {
+              if (isAdmin && (activeTab === "all" || isOwnerBarberId(activeTab))) {
                 setExpenseCategory("FIXA");
               } else {
                 setExpenseCategory("VALE");
-                setExpenseBarber("Adrian Santos");
+                setExpenseBarberId(isAdmin && activeTab !== "all" ? activeTab : resolvedBarberId);
               }
               setIsExpenseModalOpen(true);
             }}
@@ -586,49 +596,42 @@ export default function FinanceiroPage() {
         </div>
       </div>
 
-      {/* TABS DE PROFISSIONAIS (VISÃO GERAL ESTÚDIO / NOAH DONO 55% / ADRIAN 45%) */}
+      {/* TABS DE PROFISSIONAIS (VISÃO GERAL MATRIZ + TODOS OS 6 BARBEIROS) */}
       {isAdmin ? (
         <div className="flex items-center gap-2 border-b border-white/10 pb-4 overflow-x-auto scrollbar-hide overscroll-x-contain touch-pan-y">
           <button
             onClick={() => setActiveTab("all")}
-            className={`px-5 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`px-4 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "all"
                 ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-lg shadow-[#DFBA73]/25 border border-[#DFBA73]"
                 : "bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 border border-white/5"
             }`}
           >
-            VISÃO GERAL DO ESTÚDIO
+            VISÃO GERAL DA MATRIZ
           </button>
 
-          <button
-            onClick={() => setActiveTab("barbeiro-noah")}
-            className={`px-5 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-2 ${
-              activeTab === "barbeiro-noah"
-                ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-lg shadow-[#DFBA73]/25 border border-[#DFBA73]"
-                : "bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 border border-white/5"
-            }`}
-          >
-            <span>✂️</span>
-            <span>NOAH (DONO · 55%)</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("barbeiro-adrian")}
-            className={`px-5 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-2 ${
-              activeTab === "barbeiro-adrian"
-                ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-lg shadow-[#DFBA73]/25 border border-[#DFBA73]"
-                : "bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 border border-white/5"
-            }`}
-          >
-            <span>✂️</span>
-            <span>ADRIAN (FUNCIONÁRIO · 45%)</span>
-          </button>
+          {BARBERS.map((barber) => (
+            <button
+              key={barber.id}
+              onClick={() => setActiveTab(barber.id)}
+              className={`px-4 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === barber.id
+                  ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-lg shadow-[#DFBA73]/25 border border-[#DFBA73]"
+                  : "bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 border border-white/5"
+              }`}
+            >
+              <span>✂️</span>
+              <span>
+                {barber.name.split(" ")[0].toUpperCase()} {barber.isOwner ? "(GESTOR)" : "(48%/40%)"}
+              </span>
+            </button>
+          ))}
         </div>
       ) : (
         <div className="flex items-center gap-2 border-b border-white/10 pb-4">
           <div className="px-5 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold bg-[#DFBA73]/20 border border-[#DFBA73]/40 text-[#F5D799] flex items-center gap-2">
             <span>✂️</span>
-            <span>ADRIAN SANTOS (MEU CAIXA · 45%)</span>
+            <span>{currentUserBarber.name.toUpperCase()} (MEU CAIXA · 48% GERAL / 40% QUÍMICA)</span>
           </div>
         </div>
       )}
@@ -636,7 +639,7 @@ export default function FinanceiroPage() {
       {/* ━━━ MODO MENSAL: FECHAMENTO PARCIAL + GASTOS POR CATEGORIA + FATURAMENTO DIA A DIA ━━━ */}
       {viewMode === "monthly" ? (
         <div className="space-y-8">
-          {/* FECHAMENTO PARCIAL / MENSAL • NOVEMBRO DE 2026 */}
+          {/* FECHAMENTO PARCIAL / MENSAL */}
           <div className="bg-gradient-to-br from-[#0B0E14] via-[#080A0E] to-[#050608] border border-[#DFBA73]/30 rounded-3xl p-6 md:p-8 space-y-6 shadow-2xl relative overflow-hidden">
             <div className="absolute -right-10 -top-10 w-52 h-52 bg-[#DFBA73]/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -644,12 +647,8 @@ export default function FinanceiroPage() {
               <div className="flex items-center gap-4">
                 <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shadow-lg shadow-black/60 shrink-0">
                   <Image
-                    src={
-                      isAdrian || activeTab === "barbeiro-adrian"
-                        ? "/barbers/adrian-santos-v2.jpg"
-                        : "/barbers/noah-ferreira.jpg"
-                    }
-                    alt={isAdrian || activeTab === "barbeiro-adrian" ? "Adrian Santos" : "Noah Ferreira"}
+                    src={activeTabBarber.avatar}
+                    alt={activeTabBarber.name}
                     fill
                     className="object-cover object-top"
                   />
@@ -663,11 +662,11 @@ export default function FinanceiroPage() {
                     <span className="text-[#F5D799] italic">{monthLong}</span>
                   </h3>
                   <p className="text-xs text-gray-400 font-light mt-0.5">
-                    {isAdrian || activeTab === "barbeiro-adrian"
-                      ? "Comissão Fixa (45%) • Controle de Produção e Vales"
-                      : activeTab === "barbeiro-noah"
-                      ? "Noah Ferreira (Dono · próprios + 55% Adrian) • Controle de Produção e Custos"
-                      : "Equipe Noah (Dono · 55%) / Adrian (45%) • Controle de Produção e Custos"}
+                    {isEmployeeTab
+                      ? `${activeTabBarber.name} (48% Geral · 40% Química) • Controle de Produção e Vales`
+                      : activeTab === OWNER_BARBER_ID
+                      ? `${activeTabBarber.name} (Gestor · próprios + parte da casa 52%/60%) • Produção e Custos`
+                      : "Unidade Matriz Pedro Figueira • 6 Barbeiros • 48% Geral / 40% Química"}
                   </p>
                 </div>
               </div>
@@ -680,12 +679,12 @@ export default function FinanceiroPage() {
                   </strong>
                 </div>
                 <span className="text-xs font-mono text-gray-400 px-3 py-2 rounded-xl bg-white/5 border border-white/10">
-                  {monthCompletedCount} {monthCompletedCount === 1 ? "corte" : "cortes"} concluídos
+                  {monthCompletedCount} {monthCompletedCount === 1 ? "atendimento" : "atendimentos"} concluídos
                 </span>
               </div>
             </div>
 
-            {/* Fórmula LAS: (+) PRODUÇÃO BRUTA | (-) GASTOS NO MÊS | (=) LUCRO LÍQUIDO */}
+            {/* Fórmula: (+) PRODUÇÃO BRUTA | (-) GASTOS NO MÊS | (=) LUCRO LÍQUIDO */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10">
               <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-6 flex flex-col justify-between">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-gray-400 font-bold">
@@ -695,21 +694,21 @@ export default function FinanceiroPage() {
                   R$ {monthGross.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                 </p>
                 <p className="text-xs text-gray-400 mt-2 pt-2 border-t border-white/5 font-light">
-                  {isAdrian || activeTab === "barbeiro-adrian"
-                    ? `Sua parte líquida (45%): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
-                    : `Produção Dono Noah (próprios + 55%): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
+                  {isEmployeeTab
+                    ? `Sua parte líquida (48% geral / 40% química): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
+                    : `Produção Gestor Pedro (próprios + 52%/60%): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
                 </p>
               </div>
 
               <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-6 flex flex-col justify-between">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-rose-300 font-bold">
-                  (-) {isAdrian || activeTab === "barbeiro-adrian" ? "VALES / GASTOS NO MÊS" : "GASTOS NO MÊS"}
+                  (-) {isEmployeeTab ? "VALES / GASTOS NO MÊS" : "GASTOS NO MÊS"}
                 </span>
                 <p className="text-3xl font-serif text-rose-400 font-bold mt-2">
                   R$ {monthExpenses.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                 </p>
                 <p className="text-xs text-rose-300/80 mt-2 pt-2 border-t border-rose-500/20 font-light">
-                  {isAdrian || activeTab === "barbeiro-adrian"
+                  {isEmployeeTab
                     ? "Total de vales e adiantamentos retirados no mês."
                     : "Soma de insumos, despesas fixas e outros custos."}
                 </p>
@@ -727,7 +726,7 @@ export default function FinanceiroPage() {
                     monthNetProfit >= 0 ? "text-emerald-300" : "text-rose-300"
                   }`}
                 >
-                  (=) {isAdrian || activeTab === "barbeiro-adrian" ? "LÍQUIDO A RECEBER" : "LUCRO LÍQUIDO"}
+                  (=) {isEmployeeTab ? "LÍQUIDO A RECEBER" : "LUCRO LÍQUIDO"}
                 </span>
                 <p
                   className={`text-3xl font-serif font-bold mt-2 ${
@@ -741,36 +740,36 @@ export default function FinanceiroPage() {
                     monthNetProfit >= 0 ? "text-emerald-300/80 border-emerald-500/20" : "text-rose-300/80 border-rose-500/20"
                   }`}
                 >
-                  {isAdrian || activeTab === "barbeiro-adrian"
-                    ? "Comissão (45%) já descontando os seus vales do mês."
-                    : "Lucro líquido do estúdio após despesas e repasses."}
+                  {isEmployeeTab
+                    ? "Comissão (48% / 40%) já descontando os seus vales do mês."
+                    : "Lucro líquido da barbearia após despesas e repasses."}
                 </p>
               </div>
             </div>
 
-            {/* Comparativo Individualizado no Mês (Visível apenas para o Dono Noah) */}
+            {/* Comparativo Individualizado no Mês (Visível apenas para o Gestor Pedro Figueira) */}
             {isAdmin && monthly && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/10 relative z-10">
-                <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 border-t border-white/10 relative z-10">
+                <div className="bg-white/[0.03] border border-[#DFBA73]/30 rounded-2xl p-4 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-[10px] font-mono uppercase tracking-widest text-[#DFBA73] font-bold">
-                      NOAH FERREIRA (DONO · MÊS)
+                      PEDRO FIGUEIRA (GESTOR · MÊS)
                     </p>
                     <p className="text-xs text-gray-400 mt-1">
                       Bruto próprio:{" "}
                       <strong className="text-white">
-                        R$ {(monthly.noah?.gross ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        R$ {(monthly.owner?.gross ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                       </strong>{" "}
-                      • {monthly.noah?.completedCount ?? 0} cortes
+                      • {monthly.owner?.completedCount ?? 0} atend.
                     </p>
                     <p className="text-xs text-emerald-400 mt-0.5">
-                      c/ 55% Adrian:{" "}
+                      c/ casa equipe:{" "}
                       <strong>
-                        R$ {(monthly.noah?.ownPlusHouseShare ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        R$ {(monthly.owner?.ownPlusHouseShare ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                       </strong>
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <span className="text-[10px] font-mono text-gray-400 uppercase block">Lucro Líquido</span>
                     <span
                       className={`text-lg font-serif font-bold ${
@@ -782,32 +781,39 @@ export default function FinanceiroPage() {
                   </div>
                 </div>
 
-                <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-[10px] font-mono uppercase tracking-widest text-amber-300 font-bold">
-                      ADRIAN SANTOS (45% · MÊS)
-                    </p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      Bruto:{" "}
-                      <strong className="text-white">
-                        R$ {(monthly.adrian?.gross ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                      </strong>{" "}
-                      • Comissão 45%:{" "}
-                      <strong className="text-[#DFBA73]">
-                        R$ {(monthly.adrian?.commission ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                      </strong>
-                    </p>
-                    <p className="text-xs text-rose-400 mt-0.5">
-                      Vales no mês: - R$ {(monthly.adrian?.vales ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] font-mono text-gray-400 uppercase block">Líquido Adrian</span>
-                    <span className="text-lg font-serif font-bold text-[#DFBA73]">
-                      R$ {(monthly.adrian?.netProfit ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
+                {(monthly.barbersMonthly || [])
+                  .filter((b: any) => !b.isOwner)
+                  .map((bm: any) => (
+                    <div
+                      key={bm.id}
+                      className="bg-white/[0.02] border border-white/10 rounded-2xl p-4 flex items-center justify-between gap-4"
+                    >
+                      <div>
+                        <p className="text-[10px] font-mono uppercase tracking-widest text-amber-300 font-bold">
+                          {bm.name.toUpperCase()} (48% / 40% · MÊS)
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">
+                          Bruto:{" "}
+                          <strong className="text-white">
+                            R$ {(bm.gross ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          </strong>{" "}
+                          • Comis.:{" "}
+                          <strong className="text-[#DFBA73]">
+                            R$ {(bm.commission ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          </strong>
+                        </p>
+                        <p className="text-xs text-rose-400 mt-0.5">
+                          Vales no mês: - R$ {(bm.vales ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] font-mono text-gray-400 uppercase block">Líquido</span>
+                        <span className="text-lg font-serif font-bold text-[#DFBA73]">
+                          R$ {(bm.netProfit ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
               </div>
             )}
           </div>
@@ -1032,47 +1038,47 @@ export default function FinanceiroPage() {
                 </div>
               </div>
               <h3 className="text-3xl font-serif text-white tracking-tight mb-1 relative z-10">
-                R$ {(isAdmin ? displayEntradas : adrianGross).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                R$ {(isAdmin ? displayEntradas : empGross).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
               </h3>
               <p className="text-xs text-gray-400 font-light relative z-10">
                 {isAdmin
                   ? activeTab === "all"
-                    ? "Produção total somada de toda a equipe."
+                    ? "Produção total somada de todos os 6 barbeiros."
                     : "Produção bruta deste profissional."
-                  : "Total gerado pelos seus cortes nesta data."}
+                  : "Total gerado pelos seus atendimentos nesta data."}
               </p>
             </div>
 
-            {/* Card 2: Comissão Adrian (45%) */}
+            {/* Card 2: Comissão Barbeiro (48% Geral / 40% Química) */}
             <div className="p-6 rounded-3xl bg-[#080A0E] border border-[#DFBA73]/30 hover:border-[#DFBA73]/50 transition-all relative overflow-hidden group shadow-xl">
               <div className="absolute -right-4 -top-4 w-24 h-24 bg-[#DFBA73]/10 rounded-full blur-2xl group-hover:bg-[#DFBA73]/15 transition-colors" />
               <div className="flex items-center justify-between mb-4 relative z-10">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-[#F5D799] font-bold">
-                  {isAdmin ? "COMISSÃO ADRIAN (45%)" : "MINHA COMISSÃO (45%)"}
+                  {isAdmin ? "COMISSÃO EQUIPE (48% / 40%)" : "MINHA COMISSÃO (48% / 40%)"}
                 </span>
                 <div className="w-9 h-9 rounded-xl bg-[#DFBA73]/15 border border-[#DFBA73]/30 flex items-center justify-center text-[#F5D799]">
                   <Scissors className="w-4 h-4" />
                 </div>
               </div>
               <h3 className="text-3xl font-serif text-[#F5D799] tracking-tight mb-1 relative z-10">
-                R$ {(isAdmin ? displayComissoes : adrianCommission).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                R$ {(isAdmin ? displayComissoes : empCommission).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
               </h3>
               <p className="text-xs text-[#DFBA73]/80 font-light relative z-10">
                 {isAdmin
                   ? activeTab === "all"
-                    ? "Comissão a pagar ao funcionário Adrian Santos (45%)."
-                    : "Comissão líquida do barbeiro (45%)."
-                  : "Sua comissão líquida a receber (45%)."}
+                    ? "Comissão a pagar aos 5 barbeiros (48% geral · 40% química)."
+                    : "Comissão líquida do profissional (48% geral · 40% química)."
+                  : "Sua comissão líquida a receber (48% geral · 40% química)."}
               </p>
             </div>
 
-            {/* Card 3: Noah Dono (para o gestor) OU Meus Vales (para o Adrian) */}
+            {/* Card 3: Gestor Pedro Figueira (para o admin) OU Meus Vales (para o funcionário) */}
             {isAdmin ? (
               <div className="p-6 rounded-3xl bg-[#080A0E] border border-emerald-500/30 hover:border-emerald-500/50 transition-all relative overflow-hidden group shadow-xl">
                 <div className="absolute -right-4 -top-4 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl group-hover:bg-emerald-500/10 transition-colors" />
                 <div className="flex items-center justify-between mb-4 relative z-10">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-300 font-bold">
-                    NOAH FERREIRA (DONO · 55%)
+                    PEDRO FIGUEIRA (GESTOR)
                   </span>
                   <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
                     <Building className="w-4 h-4" />
@@ -1082,7 +1088,7 @@ export default function FinanceiroPage() {
                   R$ {displayAdmin.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                 </h3>
                 <p className="text-xs text-emerald-300/70 font-light relative z-10">
-                  Faturamento do Dono Noah: produção própria + 55% de Adrian.
+                  Retenção da Matriz: 100% da cadeira do Pedro + 52%/60% da equipe.
                 </p>
               </div>
             ) : (
@@ -1097,7 +1103,7 @@ export default function FinanceiroPage() {
                   </div>
                 </div>
                 <h3 className="text-3xl font-serif text-rose-400 tracking-tight mb-1 relative z-10">
-                  - R$ {totalAdrianDayVales.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                  - R$ {totalEmpDayVales.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                 </h3>
                 <p className="text-xs text-rose-300/70 font-light relative z-10">
                   Total de vales e adiantamentos retirados no dia.
@@ -1116,12 +1122,14 @@ export default function FinanceiroPage() {
                   <Wallet className="w-4 h-4" />
                 </div>
               </div>
-              <h3 className={`text-3xl font-serif tracking-tight mb-1 relative z-10 ${(isAdmin ? displaySaldoLiquido : adrianNetPayout) < 0 ? "text-rose-400" : "text-white"}`}>
-                R$ {(isAdmin ? displaySaldoLiquido : adrianNetPayout).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              <h3 className={`text-3xl font-serif tracking-tight mb-1 relative z-10 ${(isAdmin ? displaySaldoLiquido : empNetPayout) < 0 ? "text-rose-400" : "text-white"}`}>
+                R$ {(isAdmin ? displaySaldoLiquido : empNetPayout).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
               </h3>
               <p className="text-xs text-gray-400 font-light relative z-10">
                 {isAdmin
-                  ? "Receita do Dono retida menos saídas diárias."
+                  ? isEmployeeTab
+                    ? "Comissão líquida do profissional descontando vales do dia."
+                    : "Receita da casa retida menos saídas diárias."
                   : "Comissão líquida restante após desconto dos seus vales."}
               </p>
             </div>
@@ -1133,16 +1141,8 @@ export default function FinanceiroPage() {
             <div className="flex items-center gap-6 relative z-10">
               <div className="relative w-20 h-20 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shadow-lg shadow-black/60 shrink-0">
                 <Image
-                  src={
-                    isAdrian || activeTab === "barbeiro-adrian"
-                      ? "/barbers/adrian-santos-v2.jpg"
-                      : "/barbers/noah-ferreira.jpg"
-                  }
-                  alt={
-                    isAdrian || activeTab === "barbeiro-adrian"
-                      ? "Adrian Santos"
-                      : "Noah Ferreira"
-                  }
+                  src={activeTabBarber.avatar}
+                  alt={activeTabBarber.name}
                   fill
                   className="object-cover object-top"
                 />
@@ -1150,41 +1150,41 @@ export default function FinanceiroPage() {
               <div>
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-[#F5D799] bg-[#DFBA73]/15 border border-[#DFBA73]/30 px-2.5 py-0.5 rounded-full font-bold">
-                    {isAdrian || activeTab === "barbeiro-adrian"
-                      ? "Comissão Fixa • 45%"
-                      : "Proprietário & Dono • 55%"}
+                    {isEmployeeTab
+                      ? "Comissão • 48% Geral / 40% Química"
+                      : "Gestor Unidade Matriz • 100% / 52% / 60%"}
                   </span>
                   <span className="text-[10px] font-mono text-gray-400 uppercase tracking-widest">
                     Data {selectedDate.split("-").reverse().join("/")}
                   </span>
                 </div>
                 <h3 className="text-2xl font-serif text-white">
-                  {isAdrian
-                    ? "Adrian Santos — Saldo Líquido do Dia"
-                    : activeTab === "barbeiro-adrian"
-                    ? "Repasse Adrian Santos (Dia)"
-                    : activeTab === "barbeiro-noah"
-                    ? "Saldo Noah Ferreira (Dono · Dia)"
-                    : "Saldo Líquido do Estúdio no Dia"}
+                  {isEmployee
+                    ? `${currentUserBarber.name} — Saldo Líquido do Dia`
+                    : isEmployeeTab
+                    ? `Repasse ${activeTabBarber.name} (Dia)`
+                    : activeTab === OWNER_BARBER_ID
+                    ? `Saldo ${activeTabBarber.name} (Gestor · Dia)`
+                    : "Saldo Líquido da Matriz no Dia"}
                 </h3>
                 <p className="text-sm text-gray-400 mt-1 max-w-md font-light">
-                  {isAdrian || activeTab === "barbeiro-adrian"
-                    ? "Comissão de 45% nesta data já descontando os vales retirados no dia."
-                    : "Produção própria do Dono + 55% do Adrian na data selecionada, descontando saídas do dia."}
+                  {isEmployeeTab
+                    ? "Comissão (48% geral / 40% química) nesta data já descontando os vales retirados no dia."
+                    : "Produção própria do Gestor Pedro + parte da casa (52%/60%) da equipe na data selecionada, descontando saídas do dia."}
                 </p>
               </div>
             </div>
 
             <div className="text-center md:text-right relative z-10 shrink-0">
               <span className="text-xs font-mono uppercase tracking-widest text-[#DFBA73] block mb-1">
-                {isAdrian || activeTab === "barbeiro-adrian" ? "Líquido do Dia" : "Saldo Real do Dia"}
+                {isEmployeeTab ? "Líquido do Dia" : "Saldo Real do Dia"}
               </span>
               <h4
                 className={`text-4xl md:text-5xl font-serif ${
-                  (isAdmin ? displaySaldoLiquido : adrianNetPayout) >= 0 ? "text-white" : "text-rose-400"
+                  (isAdmin ? displaySaldoLiquido : empNetPayout) >= 0 ? "text-white" : "text-rose-400"
                 }`}
               >
-                R$ {(isAdmin ? displaySaldoLiquido : adrianNetPayout).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                R$ {(isAdmin ? displaySaldoLiquido : empNetPayout).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
               </h4>
             </div>
           </div>
@@ -1270,7 +1270,7 @@ export default function FinanceiroPage() {
                   <span className="text-rose-400 font-serif font-bold text-base">
                     - R$ {exp.amount.toFixed(2)}
                   </span>
-                  {(isAdmin || exp.barberId === "barbeiro-adrian") && (
+                  {(isAdmin || exp.barberId === resolvedBarberId) && (
                     <button
                       onClick={() => handleDeleteExpense(exp.id)}
                       className="p-1.5 text-gray-500 hover:text-red-400 transition-colors cursor-pointer"
@@ -1330,11 +1330,11 @@ export default function FinanceiroPage() {
                             ? "bg-[#DFBA73]/20 border border-[#DFBA73]/40 text-[#F5D799]"
                             : "bg-amber-500/20 border border-amber-500/40 text-amber-300"
                         }`}>
-                          {barber.isOwner ? "DONO · 55%" : "FUNCIONÁRIO · 45%"}
+                          {barber.isOwner ? "GESTOR · 100%" : "48% GERAL · 40% QUÍMICA"}
                         </span>
                       </div>
                       <p className="text-xs text-gray-400 mt-0.5 font-light">
-                        {barber.isOwner ? "Proprietário da Barbearia" : "Barbeiro da Equipe"}
+                        {barber.isOwner ? "Gestor da Unidade Matriz" : "Barbeiro da Equipe (Matriz)"}
                       </p>
                     </div>
                   </div>
@@ -1346,16 +1346,16 @@ export default function FinanceiroPage() {
                       </p>
                       {barber.isOwner ? (
                         <h5 className="text-xl font-serif text-emerald-400 font-bold mt-0.5">
-                          Produção do Dono: R$ {barber.revenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          Produção do Gestor: R$ {barber.revenue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                         </h5>
                       ) : (
                         <h5 className="text-xl font-serif text-[#DFBA73] font-bold mt-0.5">
-                          Comissão (45%): R$ {barber.commission.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          Comissão (48%/40%): R$ {barber.commission.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                         </h5>
                       )}
                       {!barber.isOwner && isAdmin && (
                         <p className="text-[11px] text-emerald-400 font-mono mt-0.5">
-                          Repasse Dono Noah (55%): + R$ {barber.houseShare.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          Repasse Casa Pedro (52%/60%): + R$ {barber.houseShare.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                         </p>
                       )}
                     </div>
@@ -1430,16 +1430,19 @@ export default function FinanceiroPage() {
                     </label>
                     {isAdmin ? (
                       <select
-                        value={expenseBarber}
-                        onChange={(e) => setExpenseBarber(e.target.value)}
+                        value={expenseBarberId}
+                        onChange={(e) => setExpenseBarberId(e.target.value)}
                         className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none"
                       >
-                        <option value="Adrian Santos">Adrian Santos</option>
-                        <option value="Noah Ferreira">Noah Ferreira (Dono)</option>
+                        {BARBERS.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name} {b.isOwner ? "(Gestor)" : ""}
+                          </option>
+                        ))}
                       </select>
                     ) : (
                       <div className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-[#DFBA73] font-mono text-xs font-semibold">
-                        Adrian Santos (Você)
+                        {currentUserBarber.name} (Você)
                       </div>
                     )}
                   </div>
@@ -1600,6 +1603,7 @@ export default function FinanceiroPage() {
         isOpen={isWalkInModalOpen}
         onClose={() => setIsWalkInModalOpen(false)}
         isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
         defaultDate={selectedDate}
         onSuccess={(msg) => {
           setToastMessage(msg);

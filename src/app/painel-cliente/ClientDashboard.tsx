@@ -14,7 +14,7 @@ import { CenterModalPortal } from "@/components/CenterModalPortal";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { LogoLasBarber } from "@/components/LogoLasBarber";
-import { BARBERS, getBarberById } from "@/lib/barbers";
+import { BARBERS, OWNER_BARBER_ID, getBarberById } from "@/lib/barbers";
 import { getDisplayTime } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";
 
@@ -161,7 +161,7 @@ export default function ClientDashboard() {
   const handleContactBarber = (barberPhone?: string, barberName?: string) => {
     const phone = barberPhone || BARBERS[0].phone;
     const name = barberName || BARBERS[0].name;
-    const msg = `Olá, ${name}! Sou o ${clientName}, cliente do Noah Barber Studio. Gostaria de tirar uma dúvida sobre meu horário.`;
+    const msg = `Olá, ${name}! Sou o ${clientName}, cliente da Pedro Figueira Barbearia (Unidade Matriz). Gostaria de tirar uma dúvida sobre meu horário.`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -175,7 +175,7 @@ export default function ClientDashboard() {
         return;
       }
 
-      const barberId = rescheduleApt.barberId || rescheduleApt.barber?.id || "barbeiro-noah";
+      const barberId = rescheduleApt.barberId || rescheduleApt.barber?.id || OWNER_BARBER_ID;
       const serviceParam = rescheduleApt.service?.id ? `&serviceId=${encodeURIComponent(rescheduleApt.service.id)}` : "";
       fetch(`/api/appointments/available?date=${newRescheduleDate}&barberId=${barberId}${serviceParam}&t=${Date.now()}`, { cache: "no-store" })
         .then((res) => res.json())
@@ -192,7 +192,7 @@ export default function ClientDashboard() {
 
   // Ação de Cancelamento pelo Cliente (Regra dos 30 minutos)
   const handleClientCancel = async (apt: any) => {
-    const cancelBarberName = apt.barber?.name || getBarberById(apt.barberId).name || "Noah Ferreira";
+    const cancelBarberName = apt.barber?.name || getBarberById(apt.barberId).name;
     if (!confirm(`Deseja realmente cancelar este agendamento?\n\n• Dentro de 30 minutos: o cancelamento é imediato e libera a vaga no sistema.\n• Após 30 minutos: será enviada uma solicitação para ${cancelBarberName} aprovar.`)) {
       return;
     }
@@ -207,7 +207,7 @@ export default function ClientDashboard() {
 
       const data = await res.json();
       if (res.ok) {
-        const barberName = apt.barber?.name || "Noah Ferreira";
+        const barberName = apt.barber?.name || getBarberById(apt.barberId).name;
         const barberPhone = apt.barber?.phone || BARBERS[0].phone;
         const aptDateStr = new Date(apt.date).toLocaleDateString("pt-BR");
         const aptTimeStr = getDisplayTime(apt.date);
@@ -215,7 +215,7 @@ export default function ClientDashboard() {
         const isDirect = Boolean(data.directCancelled);
         const msg = isDirect
           ? `Olá, ${barberName}! Sou o ${clientName}. Cancelei meu agendamento de ${apt.service?.name || "serviço"} marcado para ${aptDateStr} às ${aptTimeStr} dentro do prazo de 30 min. O horário foi liberado no sistema!`
-          : `Olá, ${barberName}! Sou o ${clientName}. Solicitei o cancelamento do meu agendamento de ${apt.service?.name || "serviço"} do dia ${aptDateStr} às ${aptTimeStr} no sistema do Noah Barber Studio. Poderia aprovar, por favor?`;
+          : `Olá, ${barberName}! Sou o ${clientName}. Solicitei o cancelamento do meu agendamento de ${apt.service?.name || "serviço"} do dia ${aptDateStr} às ${aptTimeStr} na Pedro Figueira Barbearia (Unidade Matriz). Poderia aprovar, por favor?`;
         const whatsappUrl = `https://wa.me/${barberPhone}?text=${encodeURIComponent(msg)}`;
 
         setActionSuccessModal({
@@ -274,14 +274,14 @@ export default function ClientDashboard() {
 
       const data = await res.json();
       if (res.ok) {
-        const barberName = rescheduleApt.barber?.name || "Noah Ferreira";
+        const barberName = rescheduleApt.barber?.name || getBarberById(rescheduleApt.barberId).name;
         const barberPhone = rescheduleApt.barber?.phone || BARBERS[0].phone;
         const oldDateStr = new Date(rescheduleApt.date).toLocaleDateString("pt-BR");
         const oldTimeStr = getDisplayTime(rescheduleApt.date);
         const newDateParts = newRescheduleDate.split("-");
         const newDateFormatted = `${newDateParts[2]}/${newDateParts[1]}/${newDateParts[0]}`;
 
-        const msg = `Olá, ${barberName}! Sou o ${clientName}. Solicitei o reagendamento do meu horário no Noah Barber Studio de ${oldDateStr} às ${oldTimeStr} para ${newDateFormatted} às ${newRescheduleTime}. Poderia confirmar para mim?`;
+        const msg = `Olá, ${barberName}! Sou o ${clientName}. Solicitei o reagendamento do meu horário na Pedro Figueira Barbearia (Unidade Matriz) de ${oldDateStr} às ${oldTimeStr} para ${newDateFormatted} às ${newRescheduleTime}. Poderia confirmar para mim?`;
         const whatsappUrl = `https://wa.me/${barberPhone}?text=${encodeURIComponent(msg)}`;
 
         setActionSuccessModal({
@@ -347,17 +347,17 @@ export default function ClientDashboard() {
       >
         <div className="max-w-5xl mx-auto flex justify-between items-center">
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="relative w-10 h-10 rounded-xl overflow-hidden border border-[#DFBA73]/40 shrink-0 shadow-md">
+            <div className="relative w-10 h-10 rounded-xl overflow-hidden border border-[#DFBA73]/40 shrink-0 shadow-md bg-[#050608]">
               <Image
-                src="/brand/noah-logo.jpg"
-                alt="Noah Barber Studio Logo"
+                src="/brand/pedro-figueira-logo.jpg"
+                alt="Pedro Figueira Barbearia Logo"
                 fill
-                className="object-cover"
+                className="object-contain p-0.5"
               />
             </div>
             <div>
               <p className="text-[9px] uppercase tracking-[0.3em] text-[#DFBA73] font-bold font-mono">
-                NOAH BARBER STUDIO
+                PEDRO FIGUEIRA BARBEARIA · MATRIZ
               </p>
               <h1 className="text-lg font-serif text-white tracking-wide">{greeting}, {clientName}</h1>
             </div>
@@ -507,7 +507,7 @@ export default function ClientDashboard() {
                     {clientEmail && <span>· E-mail: <strong className="text-white">{clientEmail}</strong></span>}
                   </p>
                   <p className="text-[11px] text-[#DFBA73]/90 mt-1 font-light">
-                    Atendimento exclusivo individualizado no Noah Barber Studio
+                    Atendimento exclusivo na Pedro Figueira Barbearia — Unidade Matriz
                   </p>
                 </div>
               </div>
@@ -533,15 +533,11 @@ export default function ClientDashboard() {
               >
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative z-10">
                   <div className="flex items-start gap-4">
-                    {/* Foto do Profissional (Noah ou Adrian) */}
+                    {/* Foto do Profissional */}
                     <div className="relative w-16 h-16 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shadow-md shadow-[#DFBA73]/20 shrink-0 hidden sm:block">
                       <Image
-                        src={
-                          (upcomingApt.barberId === "barbeiro-adrian" || upcomingApt.barber?.id === "barbeiro-adrian")
-                            ? "/barbers/adrian-santos-v2.jpg"
-                            : "/barbers/noah-ferreira.jpg"
-                        }
-                        alt={upcomingApt.barber?.name || "Noah Ferreira"}
+                        src={getBarberById(upcomingApt.barber?.id || upcomingApt.barberId).avatar}
+                        alt={upcomingApt.barber?.name || getBarberById(upcomingApt.barberId).name}
                         fill
                         className="object-cover object-top"
                         sizes="64px"
@@ -571,13 +567,13 @@ export default function ClientDashboard() {
                       <p className="text-xs text-gray-300 mt-2">
                         Barbeiro responsável: <strong className="text-white">{upcomingApt.barber?.name || getBarberById(upcomingApt.barberId).name}</strong> ·{" "}
                         <a
-                          href="https://www.google.com/maps/search/?api=1&query=Noah+Barber+Studio+Av+Paulo+Pereira+Gomes+281+Morada+de+Laranjeiras+Serra+ES"
+                          href="https://www.google.com/maps/search/?api=1&query=Pedro+Figueira+Barbearia+Av+General+Mello+2602+Campos+Eliseos+Cuiaba+MT"
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-[#DFBA73] hover:text-white underline transition-colors"
-                          title="Abrir localização do Noah Barber Studio no Google Maps"
+                          title="Abrir localização da Unidade Matriz no Google Maps"
                         >
-                          Av. Paulo Pereira Gomes, 281 - Loja 9 · Serra - ES (Ver no Mapa)
+                          Unidade Matriz · Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT (Ver no Mapa)
                         </a>
                       </p>
                     </div>
@@ -615,7 +611,7 @@ export default function ClientDashboard() {
               </motion.div>
             )}
 
-            {/* ── CARD 3: OPÇÃO DE REPETIR ÚLTIMO CORTE COM NOAH FERREIRA ── */}
+            {/* ── CARD 3: OPÇÃO DE REPETIR ÚLTIMO CORTE ── */}
             {lastApt && (
               <motion.div
                 initial={{ opacity: 0, y: 15 }}
@@ -625,12 +621,8 @@ export default function ClientDashboard() {
                 <div className="flex items-start gap-4">
                   <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-[#DFBA73]/40 shadow-md shrink-0 hidden sm:block">
                     <Image
-                      src={
-                        (lastApt.barberId === "barbeiro-adrian" || lastApt.barber?.id === "barbeiro-adrian")
-                          ? "/barbers/adrian-santos-v2.jpg"
-                          : "/barbers/noah-ferreira.jpg"
-                      }
-                      alt={lastApt.barber?.name || "Noah Ferreira"}
+                      src={getBarberById(lastApt.barber?.id || lastApt.barberId).avatar}
+                      alt={lastApt.barber?.name || getBarberById(lastApt.barberId).name}
                       fill
                       className="object-cover object-top"
                       sizes="56px"
@@ -639,13 +631,13 @@ export default function ClientDashboard() {
 
                   <div>
                     <span className="text-[10px] uppercase tracking-widest text-[#DFBA73] font-bold font-mono">
-                      Último Atendimento no Studio
+                      Último Atendimento na Barbearia
                     </span>
                     <h3 className="text-xl sm:text-2xl font-serif text-white mt-1">
                       Deseja repetir o mesmo corte?
                     </h3>
                     <p className="text-xs text-gray-300 mt-1 max-w-lg leading-relaxed">
-                      Você fez <strong className="text-white">{lastApt.service?.name}</strong> com <strong className="text-[#F5D799]">{lastApt.barber?.name || "Noah Ferreira"}</strong> no dia {new Date(lastApt.date).toLocaleDateString("pt-BR")}. Escolha a nova data e horário para confirmar.
+                      Você fez <strong className="text-white">{lastApt.service?.name}</strong> com <strong className="text-[#F5D799]">{lastApt.barber?.name || getBarberById(lastApt.barberId).name}</strong> no dia {new Date(lastApt.date).toLocaleDateString("pt-BR")}. Escolha a nova data e horário para confirmar.
                     </p>
                   </div>
                 </div>
@@ -665,7 +657,7 @@ export default function ClientDashboard() {
                 <div>
                   <h3 className="text-xl font-serif text-white">Registro de Serviços & Histórico</h3>
                   <p className="text-xs text-gray-400 font-light mt-0.5">
-                    Seus atendimentos anteriores no Noah Barber Studio.
+                    Seus atendimentos anteriores na Pedro Figueira Barbearia (Unidade Matriz).
                   </p>
                 </div>
                 <span className="text-xs font-mono text-[#DFBA73] px-3 py-1 rounded-full bg-[#DFBA73]/10 border border-[#DFBA73]/30">
@@ -781,7 +773,7 @@ export default function ClientDashboard() {
                   Horário atual: <strong className="text-white">{new Date(rescheduleApt.date).toLocaleDateString("pt-BR")} às {getDisplayTime(rescheduleApt.date)}</strong>
                 </p>
                 <p className="text-gray-400">
-                  Barbeiro: <strong className="text-white">{rescheduleApt.barber?.name || "Noah Ferreira"}</strong>
+                  Barbeiro: <strong className="text-white">{rescheduleApt.barber?.name || getBarberById(rescheduleApt.barberId).name}</strong>
                 </p>
                 <p className="text-[11px] text-[#F5D799] pt-1">
                   💡 A solicitação será atualizada e você poderá notificar {rescheduleApt.barber?.name || "o barbeiro"} no WhatsApp com 1 clique.

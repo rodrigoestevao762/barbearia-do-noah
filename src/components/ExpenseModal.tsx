@@ -4,15 +4,17 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
+import { BARBERS, getBarberById } from "@/lib/barbers";
 
 interface ExpenseModalProps {
   isOpen: boolean;
   onClose: () => void;
   isAdmin: boolean;
+  currentBarberId?: string;
   selectedDate: string;
   selectedMonth: string;
   defaultCategory?: "FIXA" | "INSUMOS" | "VALE" | "OUTROS";
-  defaultBarberName?: "Adrian Santos" | "Noah Ferreira";
+  defaultBarberId?: string;
   onSuccess: (message: string) => void;
 }
 
@@ -20,10 +22,11 @@ export default function ExpenseModal({
   isOpen,
   onClose,
   isAdmin,
+  currentBarberId = "barbeiro-eric",
   selectedDate,
   selectedMonth,
   defaultCategory,
-  defaultBarberName = "Adrian Santos",
+  defaultBarberId = "barbeiro-eric",
   onSuccess,
 }: ExpenseModalProps) {
   const [expenseDesc, setExpenseDesc] = useState("");
@@ -31,7 +34,7 @@ export default function ExpenseModal({
   const [expenseCategory, setExpenseCategory] = useState<"FIXA" | "INSUMOS" | "VALE" | "OUTROS">(
     defaultCategory || (isAdmin ? "FIXA" : "VALE")
   );
-  const [expenseBarber, setExpenseBarber] = useState(defaultBarberName);
+  const [expenseBarberId, setExpenseBarberId] = useState(defaultBarberId);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -39,8 +42,10 @@ export default function ExpenseModal({
     if (!isOpen) return;
     setErrorMsg(null);
     setExpenseCategory(defaultCategory || (isAdmin ? "FIXA" : "VALE"));
-    setExpenseBarber(defaultBarberName);
-  }, [isOpen, isAdmin, defaultCategory, defaultBarberName]);
+    setExpenseBarberId(!isAdmin ? currentBarberId : defaultBarberId);
+  }, [isOpen, isAdmin, defaultCategory, defaultBarberId, currentBarberId]);
+
+  const currentEmployee = getBarberById(currentBarberId);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,11 +54,9 @@ export default function ExpenseModal({
     setErrorMsg(null);
 
     const targetBarberId = !isAdmin
-      ? "barbeiro-adrian"
+      ? currentBarberId
       : expenseCategory === "VALE"
-      ? expenseBarber === "Adrian Santos"
-        ? "barbeiro-adrian"
-        : "barbeiro-noah"
+      ? expenseBarberId
       : "studio";
 
     try {
@@ -109,7 +112,7 @@ export default function ExpenseModal({
             <p className="text-xs text-gray-400 font-light mb-6">
               {isAdmin
                 ? "Lançamento imediato de despesa fixa, insumo, vale ou custo operacional no caixa do mês."
-                : "Lançamento individual descontado diretamente da sua comissão de 45%."}
+                : "Lançamento individual descontado diretamente das suas comissões (48% geral · 40% química)."}
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -153,16 +156,19 @@ export default function ExpenseModal({
                   </label>
                   {isAdmin ? (
                     <select
-                      value={expenseBarber}
-                      onChange={(e) => setExpenseBarber(e.target.value as "Adrian Santos" | "Noah Ferreira")}
+                      value={expenseBarberId}
+                      onChange={(e) => setExpenseBarberId(e.target.value)}
                       className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none"
                     >
-                      <option value="Adrian Santos">Adrian Santos</option>
-                      <option value="Noah Ferreira">Noah Ferreira (Dono)</option>
+                      {BARBERS.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} {b.isOwner ? "(Gestor)" : ""}
+                        </option>
+                      ))}
                     </select>
                   ) : (
                     <div className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-[#DFBA73] font-mono text-xs font-semibold">
-                      Adrian Santos (Você)
+                      {currentEmployee.name} (Você)
                     </div>
                   )}
                 </div>

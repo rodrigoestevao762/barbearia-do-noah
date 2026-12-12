@@ -1,4 +1,4 @@
-import { BARBERS } from "@/lib/barbers";
+import { BARBERS, getBarberById } from "@/lib/barbers";
 import { OFFICIAL_SERVICES, getServiceById } from "@/lib/services";
 import { getBrazilDateAndTimeString } from "@/lib/timezone";
 import fs from "fs";
@@ -40,7 +40,7 @@ export interface StoredExpense {
 // Arquivo de persistência em disco
 const DISK_FILE =
   process.env.VERCEL || process.env.NODE_ENV === "production"
-    ? path.join("/tmp", "noah_appointments.json")
+    ? path.join("/tmp", "pf_appointments.json")
     : path.join(process.cwd(), "src", "data", "appointments.json");
 
 // Helper para obter a data local no formato YYYY-MM-DD (fuso Brasil UTC-3)
@@ -120,7 +120,7 @@ export function getAppointmentsForDate(dateStr: string, barberId?: string | null
 export function addStoredAppointment(aptData: Partial<StoredAppointment>): StoredAppointment {
   const all = getAllStoredAppointments();
 
-  const barber = BARBERS.find((b) => b.id === aptData.barberId) || BARBERS[0];
+  const barber = getBarberById(aptData.barberId);
 
   const service =
     getServiceById(aptData.service?.id || aptData.service?.name) ||
@@ -138,8 +138,8 @@ export function addStoredAppointment(aptData: Partial<StoredAppointment>): Store
     user: aptData.user || {
       id: `u-${Date.now()}`,
       name: "Cliente VIP",
-      phone: "(27) 99269-3638",
-      email: "cliente@teste.com",
+      phone: "(65) 99237-8251",
+      email: "cliente@pedrofigueirabarbearia.com",
     },
     paymentMethod: aptData.paymentMethod || "PIX",
     durationSpent: aptData.durationSpent,
@@ -158,7 +158,7 @@ export function updateStoredAppointment(id: string, updates: Partial<StoredAppoi
   if (apt) {
     Object.assign(apt, updates);
     if (updates.barberId) {
-      const barber = BARBERS.find((b) => b.id === updates.barberId);
+      const barber = getBarberById(updates.barberId);
       if (barber) {
         apt.barber = { id: barber.id, name: barber.name, phone: barber.phone, role: barber.role };
       }

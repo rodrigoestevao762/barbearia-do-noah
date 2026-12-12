@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import { BARBERS, getBarberById } from '@/lib/barbers';
+import { BARBERS, OWNER_BARBER_ID, isOwnerBarberId, getBarberById } from '@/lib/barbers';
 import { OFFICIAL_SERVICES, getServiceById } from '@/lib/services';
 import { addStoredAppointment, getAllStoredAppointments, getAppointmentsForDate } from '@/lib/appointments-store';
 import { upsertStoredUser } from '@/lib/users-store';
@@ -107,7 +107,7 @@ export async function POST(req: Request) {
           status: { notIn: ["CANCELLED"] },
           OR: [
             { barberId: assignedBarber.id },
-            ...(assignedBarber.id === "barbeiro-noah" ? [{ barberId: null }] : []),
+            ...(assignedBarber.id === OWNER_BARBER_ID ? [{ barberId: null }] : []),
           ],
         },
         include: { service: true },
@@ -153,7 +153,7 @@ export async function POST(req: Request) {
       user: {
         id: persistentClient.id,
         name: persistentClient.name,
-        phone: persistentClient.phone || rawPhone || "(27) 99999-9999",
+        phone: persistentClient.phone || rawPhone || "(65) 99237-8251",
         email: persistentClient.email || formattedEmail || undefined,
       },
       status: appointmentStatus,
@@ -284,8 +284,8 @@ export async function POST(req: Request) {
         }).catch((err) => console.error("Erro assíncrono envio e-mail cliente:", err));
       }
 
-      // 5.2 Envia alerta imediato de novo agendamento para o Master Barber Noah
-      const barberEmail = assignedBarber.email || "noahbarberstudio@gmail.com";
+      // 5.2 Envia alerta imediato de novo agendamento para o Barbeiro escolhido / Gestor
+      const barberEmail = assignedBarber.email || "pedrofigueira@pedrofigueirabarbearia.com";
       sendNewBookingNotificationToBarber({
         barberEmail,
         barberName: assignedBarber.name,
@@ -333,23 +333,18 @@ export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     const userRole = (session?.user as any)?.role;
+    const userBarberId = (session?.user as any)?.barberId as string | undefined;
     const userEmail = session?.user?.email?.toLowerCase();
-    const userBarberId = (session?.user as any)?.barberId;
-    const isOwner = userRole === "ADMIN" && userEmail !== "adriansantos@gmail.com";
-    const isAdrian = userRole === "BARBER" || userEmail === "adriansantos@gmail.com" || userBarberId === "barbeiro-adrian";
+    const resolvedBarberId = userBarberId || BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id || null;
+    const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && Boolean(resolvedBarberId) && !isOwnerBarberId(resolvedBarberId));
 
     const { searchParams } = new URL(req.url);
     const limitParam = searchParams.get("limit");
     const limit = limitParam ? parseInt(limitParam, 10) : 50;
 
     const whereClause: any = {};
-    if (isAdrian) {
-      whereClause.barberId = "barbeiro-adrian";
-    } else if (isOwner) {
-      whereClause.OR = [
-        { barberId: "barbeiro-noah" },
-        { barberId: null },
-      ];
+    if (isEmployee && resolvedBarberId) {
+      whereClause.barberId = resolvedBarberId;
     }
 
     let dbApts: any[] = [];
@@ -363,8 +358,7 @@ export async function GET(req: Request) {
     } catch (_) {}
 
     const memApts = getAllStoredAppointments().filter((a: any) => {
-      if (isAdrian) return a.barberId === "barbeiro-adrian";
-      if (isOwner) return a.barberId === "barbeiro-noah" || !a.barberId;
+      if (isEmployee && resolvedBarberId) return a.barberId === resolvedBarberId;
       return true;
     });
 

@@ -7,7 +7,7 @@ export async function GET(req: Request) {
   // Proteção de segurança: apenas requisições autenticadas podem executar setup do banco
   const authHeader = req.headers.get("authorization");
   const secretParam = new URL(req.url).searchParams.get("key");
-  const expectedSecret = process.env.NEXTAUTH_SECRET || "super-secret-noah-barber-key-2026";
+  const expectedSecret = process.env.NEXTAUTH_SECRET || "super-secret-pedro-figueira-key-2026";
 
   if (authHeader !== `Bearer ${expectedSecret}` && secretParam !== expectedSecret) {
     return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
       );
     `);
 
-    // Sincroniza todos os 9 serviços e combos oficiais
+    // Sincroniza todos os 23 serviços e planos oficiais
     for (const s of OFFICIAL_SERVICES) {
       try {
         await prisma.service.upsert({
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
       }
     }
 
-    // Sincroniza o barbeiro oficial (Noah Ferreira)
+    // Sincroniza todos os 6 barbeiros oficiais da Unidade Matriz (Pedro Figueira + 5 barbeiros)
     for (const b of BARBERS) {
       try {
         await prisma.barber.upsert({

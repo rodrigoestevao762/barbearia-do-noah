@@ -1,3 +1,5 @@
+import { BARBERS } from "@/lib/barbers";
+
 export type ExpenseCategory = "FIXA" | "INSUMOS" | "VALE" | "OUTROS";
 
 export interface ParsedExpense {
@@ -5,21 +7,22 @@ export interface ParsedExpense {
   description: string;
   amount: number;
   category: ExpenseCategory;
-  barberId: "studio" | "barbeiro-noah" | "barbeiro-adrian";
+  barberId: string;
   barberName?: string;
   date: string;
   createdAt: string;
 }
 
-const META_REGEX = /\s*\[\[CAT:(FIXA|INSUMOS|VALE|OUTROS)\|BARBER:(studio|barbeiro-noah|barbeiro-adrian)\]\]\s*$/;
+const META_REGEX = /\s*\[\[CAT:(FIXA|INSUMOS|VALE|OUTROS)\|BARBER:([a-zA-Z0-9_-]+)\]\]\s*$/;
 
 export function encodeExpenseDescription(
   description: string,
   category: ExpenseCategory = "OUTROS",
-  barberId: "studio" | "barbeiro-noah" | "barbeiro-adrian" = "studio"
+  barberId: string = "studio"
 ): string {
   const clean = description.replace(META_REGEX, "").trim().slice(0, 180);
-  return `${clean} [[CAT:${category}|BARBER:${barberId}]]`;
+  const safeBarber = /^[a-zA-Z0-9_-]+$/.test(barberId) ? barberId : "studio";
+  return `${clean} [[CAT:${category}|BARBER:${safeBarber}]]`;
 }
 
 export function parseExpenseRecord(exp: {
@@ -33,21 +36,20 @@ export function parseExpenseRecord(exp: {
   const match = raw.match(META_REGEX);
 
   let category: ExpenseCategory = "OUTROS";
-  let barberId: "studio" | "barbeiro-noah" | "barbeiro-adrian" = "studio";
+  let barberId: string = "studio";
   let cleanDescription = raw;
 
   if (match) {
     category = match[1] as ExpenseCategory;
-    barberId = match[2] as "studio" | "barbeiro-noah" | "barbeiro-adrian";
+    barberId = match[2];
     cleanDescription = raw.replace(META_REGEX, "").trim();
   }
 
-  const barberName =
-    barberId === "barbeiro-adrian"
-      ? "Adrian Santos"
-      : barberId === "barbeiro-noah"
-      ? "Noah Ferreira"
-      : undefined;
+  let barberName: string | undefined;
+  if (barberId && barberId !== "studio") {
+    const foundBarber = BARBERS.find((b) => b.id === barberId);
+    barberName = foundBarber?.name || barberId;
+  }
 
   return {
     id: exp.id,

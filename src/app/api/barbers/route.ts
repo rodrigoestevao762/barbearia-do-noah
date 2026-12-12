@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { BARBERS } from "@/lib/barbers";
+import { BARBERS, OWNER_BARBER_ID, isOwnerBarberId, getBarberById } from "@/lib/barbers";
 import {
   getDayScheduleDB,
   setDateClosedDB,
@@ -21,40 +21,42 @@ export async function GET(req: Request) {
   const dateParam = searchParams.get("date") || getBrazilNow().date;
 
   const studioSchedule = await getDayScheduleDB(dateParam);
-  const adrianSchedule = await getBarberDayScheduleDB("barbeiro-adrian", dateParam);
 
-  const barbersWithStatus = BARBERS.map((b) => {
-    if (b.id === "barbeiro-adrian") {
-      const isOff = studioSchedule.isClosed || adrianSchedule.isClosed || isBarberOff("barbeiro-adrian", dateParam);
+  const barbersWithStatus = await Promise.all(
+    BARBERS.map(async (b) => {
+      if (b.isOwner) {
+        return {
+          ...b,
+          isAvailable: !studioSchedule.isClosed,
+          isDateClosed: studioSchedule.isClosed,
+          isDayOff: studioSchedule.isClosed,
+          earlyClosingTime: studioSchedule.earlyClosingTime,
+          lunchBreakTime: studioSchedule.lunchBreakTime,
+          defaultLunchBreakTime: studioSchedule.defaultLunchBreakTime,
+          isLunchBreakFixed: studioSchedule.isLunchBreakFixed,
+          hasLunchDateOverride: studioSchedule.hasLunchDateOverride,
+          lunchBreakSlots: studioSchedule.lunchBreakSlots,
+          queryDate: dateParam,
+        };
+      }
+
+      const bSchedule = await getBarberDayScheduleDB(b.id, dateParam);
+      const isOff = studioSchedule.isClosed || bSchedule.isClosed || isBarberOff(b.id, dateParam);
       return {
         ...b,
         isAvailable: !isOff,
         isDateClosed: isOff,
         isDayOff: isOff,
         earlyClosingTime: studioSchedule.earlyClosingTime,
-        lunchBreakTime: adrianSchedule.lunchBreakTime,
-        defaultLunchBreakTime: adrianSchedule.defaultLunchBreakTime,
-        isLunchBreakFixed: adrianSchedule.isLunchBreakFixed,
-        hasLunchDateOverride: adrianSchedule.hasLunchDateOverride,
-        lunchBreakSlots: adrianSchedule.lunchBreakSlots,
+        lunchBreakTime: bSchedule.lunchBreakTime,
+        defaultLunchBreakTime: bSchedule.defaultLunchBreakTime,
+        isLunchBreakFixed: bSchedule.isLunchBreakFixed,
+        hasLunchDateOverride: bSchedule.hasLunchDateOverride,
+        lunchBreakSlots: bSchedule.lunchBreakSlots,
         queryDate: dateParam,
       };
-    }
-
-    return {
-      ...b,
-      isAvailable: !studioSchedule.isClosed,
-      isDateClosed: studioSchedule.isClosed,
-      isDayOff: studioSchedule.isClosed,
-      earlyClosingTime: studioSchedule.earlyClosingTime,
-      lunchBreakTime: studioSchedule.lunchBreakTime,
-      defaultLunchBreakTime: studioSchedule.defaultLunchBreakTime,
-      isLunchBreakFixed: studioSchedule.isLunchBreakFixed,
-      hasLunchDateOverride: studioSchedule.hasLunchDateOverride,
-      lunchBreakSlots: studioSchedule.lunchBreakSlots,
-      queryDate: dateParam,
-    };
-  });
+    })
+  );
 
   return NextResponse.json(barbersWithStatus, {
     headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
@@ -65,8 +67,8 @@ export async function PATCH(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     const userRole = (session?.user as any)?.role;
-    const userEmail = session?.user?.email?.toLowerCase();
-    const isOwner = userRole === "ADMIN" && userEmail !== "adriansantos@gmail.com";
+    const userBarberId = (session?.user as any)?.barberId;
+    const isOwner = userRole === "ADMIN" && isOwnerBarberId(userBarberId);
 
     if (!session || (userRole !== "ADMIN" && userRole !== "BARBER")) {
       return NextResponse.json({ error: "Acesso não autorizado." }, { status: 403 });
@@ -83,13 +85,10 @@ export async function PATCH(req: Request) {
     } = body;
     const targetDate = (date || getBrazilNow().date).substring(0, 10);
 
-    // Se for o funcionário Adrian Santos:
-    // - NÃO pode fechar o estúdio
-    // - NÃO pode alterar horário de saída antecipada do estúdio
-    // - NÃO pode pausar o almoço do Noah
-    // - PODE apenas marcar folga dele nesta data e pausar o almoço dele
+    // Barbeiros funcionários controlam apenas sua própria folga e pausa de almoço
     if (!isOwner) {
-      const barberId = "barbeiro-adrian";
+      const barberId = userBarberId || BARBERS.find((b) => b.email === session?.user?.email)?.id || "barbeiro-eric";
+      const barberInfo = getBarberById(barberId);
 
       if (typeof isAvailable === "boolean") {
         const isOff = !isAvailable;
@@ -114,34 +113,30 @@ export async function PATCH(req: Request) {
         isDayOff: isOff,
         lunchBreakTime: schedule.lunchBreakTime,
         message: isOff
-          ? `Folga confirmada para Adrian Santos no dia ${targetDate.split("-").reverse().join("/")}. O estúdio permanecerá aberto com Noah.`
-          : `Adrian Santos disponível para atendimentos no dia ${targetDate.split("-").reverse().join("/")}.`,
+          ? `Folga confirmada para ${barberInfo.name} no dia ${targetDate.split("-").reverse().join("/")}. A barbearia permanecerá aberta normalmente.`
+          : `${barberInfo.name} disponível para atendimentos no dia ${targetDate.split("-").reverse().join("/")}.`,
       });
     }
 
-    // Se for o Dono Noah Ferreira:
-    const barberId = requestedBarberId || "barbeiro-noah";
+    // Gestor Pedro Figueira:
+    const barberId = requestedBarberId || OWNER_BARBER_ID;
 
-    if (barberId === "barbeiro-adrian") {
-      // Dono gerenciando folga ou almoço do Adrian
+    if (!isOwnerBarberId(barberId)) {
       if (typeof isAvailable === "boolean") {
-        setBarberOff("barbeiro-adrian", targetDate, !isAvailable);
-        await setBarberOffDB("barbeiro-adrian", targetDate, !isAvailable);
+        setBarberOff(barberId, targetDate, !isAvailable);
+        await setBarberOffDB(barberId, targetDate, !isAvailable);
       }
       if (lunchBreakTime !== undefined) {
         const scope = lunchBreakScope === "date" ? "date" : "default";
-        await setBarberLunchBreakTimeDB("barbeiro-adrian", targetDate, lunchBreakTime || null, scope);
+        await setBarberLunchBreakTimeDB(barberId, targetDate, lunchBreakTime || null, scope);
       }
     } else {
-      // Dono gerenciando o estúdio e sua própria agenda
       if (typeof isAvailable === "boolean") {
         await setDateClosedDB(targetDate, !isAvailable);
       }
-
       if (earlyClosingTime !== undefined) {
         await setEarlyClosingTimeDB(targetDate, earlyClosingTime || null);
       }
-
       if (lunchBreakTime !== undefined) {
         const scope = lunchBreakScope === "date" ? "date" : "default";
         await setLunchBreakTimeDB(targetDate, lunchBreakTime || null, scope);
@@ -163,11 +158,11 @@ export async function PATCH(req: Request) {
       hasLunchDateOverride: schedule.hasLunchDateOverride,
       lunchBreakSlots: schedule.lunchBreakSlots,
       message: schedule.isClosed
-        ? `Studio marcado como FECHADO para o dia ${targetDate.split("-").reverse().join("/")}. Os demais dias permanecem normais.`
-        : `Escala do Studio atualizada com sucesso em ${targetDate.split("-").reverse().join("/")}.`,
+        ? `Unidade Matriz marcada como FECHADA para o dia ${targetDate.split("-").reverse().join("/")}. Os demais dias permanecem normais.`
+        : `Escala da Unidade Matriz atualizada com sucesso em ${targetDate.split("-").reverse().join("/")}.`,
     });
   } catch (error) {
-    console.error("Erro ao atualizar escala do studio:", error);
+    console.error("Erro ao atualizar escala da barbearia:", error);
     return NextResponse.json({ error: "Erro ao atualizar status do barbeiro" }, { status: 500 });
   }
 }

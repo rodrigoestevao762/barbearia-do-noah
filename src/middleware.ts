@@ -66,7 +66,7 @@ export async function middleware(request: NextRequest) {
 
   if (!isDashboardRoute && !isClientRoute && !isLoginRoute) {
     const res = NextResponse.next();
-    res.headers.set("X-Powered-By", "Noah-Barber-Studio-Engine");
+    res.headers.set("X-Powered-By", "Pedro-Figueira-Barbearia-Engine");
     return res;
   }
 
@@ -142,7 +142,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const response = NextResponse.next();
-  response.headers.set("X-Powered-By", "Noah-Barber-Studio-Engine");
+  response.headers.set("X-Powered-By", "Pedro-Figueira-Barbearia-Engine");
   return response;
 }
 

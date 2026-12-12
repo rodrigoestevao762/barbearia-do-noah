@@ -6,7 +6,8 @@ import { checkDayStatus } from "@/lib/holidays";
 import { isBarberAvailable, getBarberLunchBreakTime, parseLunchBreakSlots } from "@/lib/barber-availability";
 import { getDayScheduleDB, getBarberDayScheduleDB } from "@/lib/studio-schedule";
 import { getServiceById } from "@/lib/services";
-import { OPERATING_HOURS, toBusyInterval, hasIntervalConflict, BusyInterval } from "@/lib/scheduling";
+import { OWNER_BARBER_ID, getBarberById } from "@/lib/barbers";
+import { getOperatingHoursForDate, toBusyInterval, hasIntervalConflict, BusyInterval } from "@/lib/scheduling";
 
 export const dynamic = "force-dynamic";
 
@@ -17,14 +18,11 @@ function jsonNoStore(body: unknown, status = 200) {
   });
 }
 
-const WEEKDAY_HOURS = OPERATING_HOURS;
-const SATURDAY_HOURS = OPERATING_HOURS;
-
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get("date");
-    const barberId = searchParams.get("barberId") || "barbeiro-noah";
+    const barberId = searchParams.get("barberId") || OWNER_BARBER_ID;
     const serviceId = searchParams.get("serviceId");
     const candidateService = getServiceById(serviceId);
     const candidateDuration = candidateService?.duration || 30;
@@ -64,7 +62,7 @@ export async function GET(req: Request) {
         isSunday: false,
         isHoliday: false,
         isStudioClosed: true,
-        reason: "O estúdio estará fechado nesta data pelo Master Barber Noah Ferreira.",
+        reason: "A Unidade Matriz estará fechada nesta data pelo gestor Pedro Figueira.",
       });
     }
 
@@ -72,7 +70,7 @@ export async function GET(req: Request) {
     const barberSchedule = await getBarberDayScheduleDB(barberId, cleanDateStr);
     const isBarberOffToday = !isBarberAvailable(barberId, cleanDateStr) || barberSchedule.isClosed;
     if (isBarberOffToday) {
-      const barberName = barberId === "barbeiro-adrian" ? "Adrian Santos" : "Noah Ferreira";
+      const barberName = getBarberById(barberId).name;
       return jsonNoStore({
         availableTimes: [],
         isClosed: true,
@@ -86,11 +84,8 @@ export async function GET(req: Request) {
 
     // 3. Determina os horários base de acordo com o dia da semana
     // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado
-    const [yStr, mStr, dStr] = cleanDateStr.split("-");
-    const dateObj = new Date(Date.UTC(parseInt(yStr, 10), parseInt(mStr, 10) - 1, parseInt(dStr, 10), 12, 0, 0));
-    const dayOfWeek = dateObj.getUTCDay();
-
-    let baseHours = dayOfWeek === 6 ? [...SATURDAY_HOURS] : [...WEEKDAY_HOURS];
+    const dayOfWeek = new Date(`${cleanDateStr}T12:00:00`).getDay();
+    let baseHours = getOperatingHoursForDate(cleanDateStr);
 
     // 4. Verificação de Encerramento Antecipado (Caso o barbeiro precise sair mais cedo neste dia)
     const earlyClosingTime = schedule.earlyClosingTime;
@@ -122,7 +117,7 @@ export async function GET(req: Request) {
           status: { notIn: ["CANCELLED"] },
           OR: [
             { barberId },
-            ...(barberId === "barbeiro-noah" ? [{ barberId: null }] : []),
+            ...(barberId === OWNER_BARBER_ID ? [{ barberId: null }] : []),
           ],
         },
         include: { service: true },
