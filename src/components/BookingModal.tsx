@@ -29,6 +29,7 @@ import Image from "next/image";
 import { BARBERS, BarberData, OWNER_BARBER_ID } from "@/lib/barbers";
 import { OFFICIAL_SERVICES, ServiceItem } from "@/lib/services";
 import { checkDayStatus } from "@/lib/holidays";
+import { getOperatingHoursForDate } from "@/lib/scheduling";
 
 export default function BookingModal({ 
   isOpen, 
@@ -214,15 +215,7 @@ export default function BookingModal({
       })
       .catch((err) => {
         console.error("Erro ao buscar horários:", err);
-        const [yStr, mStr, dStr] = selectedDate.split("-");
-        const dateObj = new Date(Date.UTC(parseInt(yStr, 10), parseInt(mStr, 10) - 1, parseInt(dStr, 10), 12, 0, 0));
-        const isSaturday = dateObj.getUTCDay() === 6;
-        const defaultHours = [
-          "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
-          "12:00", "12:30", "13:00", "13:30", "14:00", "14:30",
-          "15:00", "15:30", "16:00", "16:30", "17:00", "17:30",
-          "18:00", "18:30", "19:00", "19:30"
-        ];
+        const defaultHours = getOperatingHoursForDate(selectedDate);
         if (selectedDate === todayStr) {
           setAvailableTimes(defaultHours.filter((t) => t > nowTimeStr));
         } else {

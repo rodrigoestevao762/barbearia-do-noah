@@ -72,7 +72,7 @@ export default function AgendaPage() {
   const [isLunchBreakFixed, setIsLunchBreakFixed] = useState<boolean>(false);
   const [hasLunchDateOverride, setHasLunchDateOverride] = useState<boolean>(false);
   const [lunchBreakScope, setLunchBreakScope] = useState<"default" | "date">("default");
-  const [earlyClosing, setEarlyClosing] = useState<string>("21:00");
+  const [earlyClosing, setEarlyClosing] = useState<string>("19:00");
   const [upcomingDaysOff, setUpcomingDaysOff] = useState<string[]>([]);
   const [futureOffStartDate, setFutureOffStartDate] = useState<string>(() => {
     const d = new Date();
@@ -203,7 +203,7 @@ export default function AgendaPage() {
         const targetBarberId = isEmployee ? resolvedBarberId : controlledBarberId;
         const target = list.find((b: any) => b.id === targetBarberId || (!isEmployee && isOwnerBarberId(targetBarberId) && isOwnerBarberId(b.id)));
         if (target) {
-          setEarlyClosing(target.earlyClosingTime || "21:00");
+          setEarlyClosing(target.earlyClosingTime || "19:00");
           setLunchBreak(target.lunchBreakTime || null);
           setDefaultLunchBreak(target.defaultLunchBreakTime || null);
           setIsLunchBreakFixed(Boolean(target.isLunchBreakFixed));
@@ -394,7 +394,7 @@ export default function AgendaPage() {
         body: JSON.stringify({
           barberId: controlledBarberId,
           date: selectedDate,
-          earlyClosingTime: time === "21:00" ? null : time,
+          earlyClosingTime: time === "19:00" ? null : time,
         }),
       });
       setToastMessage(`Horário de encerramento ajustado para ${time} no dia selecionado (${getBarberById(controlledBarberId).name}).`);
@@ -875,9 +875,7 @@ export default function AgendaPage() {
                   onChange={(e) => handleSetEarlyClosing(e.target.value)}
                   className="bg-transparent text-white text-xs font-mono outline-none cursor-pointer"
                 >
-                  <option value="21:00" className="bg-[#080A0E] text-white">Normal</option>
-                  <option value="20:00" className="bg-[#080A0E] text-white">20:00</option>
-                  <option value="19:00" className="bg-[#080A0E] text-white">19:00</option>
+                  <option value="19:00" className="bg-[#080A0E] text-white">Normal (19h)</option>
                   <option value="18:00" className="bg-[#080A0E] text-white">18:00</option>
                   <option value="17:00" className="bg-[#080A0E] text-white">17:00</option>
                   <option value="16:00" className="bg-[#080A0E] text-white">16:00</option>

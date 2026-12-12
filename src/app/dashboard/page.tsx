@@ -567,9 +567,7 @@ export default function DashboardPage() {
                 onChange={(e) => handleSetEarlyClosing(e.target.value || null)}
                 className="bg-transparent text-white text-xs font-mono outline-none cursor-pointer"
               >
-                <option value="" className="bg-[#080A0E] text-white">Horário normal</option>
-                <option value="20:00" className="bg-[#080A0E] text-white">Encerrar às 20:00</option>
-                <option value="19:00" className="bg-[#080A0E] text-white">Encerrar às 19:00</option>
+                <option value="" className="bg-[#080A0E] text-white">Horário normal (19:00)</option>
                 <option value="18:00" className="bg-[#080A0E] text-white">Encerrar às 18:00</option>
                 <option value="17:00" className="bg-[#080A0E] text-white">Encerrar às 17:00</option>
                 <option value="16:00" className="bg-[#080A0E] text-white">Encerrar às 16:00</option>

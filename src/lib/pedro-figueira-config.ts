@@ -48,8 +48,7 @@ export const UNITS: UnitInfo[] = [
     image: "/studio/pf-campos-fachada.jpg",
     badge: "Agendamento Online · Unidade Matriz",
     hours: [
-      { dia: "Segunda, Quarta, Quinta e Sexta", hora: "08:00 – 19:00" },
-      { dia: "Terça-Feira", hora: "08:00 – 19:00 · 20:00 – 21:00" },
+      { dia: "Segunda a Sexta", hora: "08:00 – 19:00" },
       { dia: "Sábado", hora: "08:00 – 18:30" },
       { dia: "Domingo", hora: "Fechado" },
     ],

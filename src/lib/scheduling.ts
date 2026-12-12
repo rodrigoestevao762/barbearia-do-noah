@@ -3,9 +3,9 @@
  * Mantém o mesmo cálculo entre a vitrine pública (/api/appointments/available),
  * criação de agendamentos (/api/appointments), reagendamento e agenda interna.
  * Horários base da Unidade Matriz (Campos Elíseos):
- * - Seg, Qua, Qui, Sex: 08:00 às 19:00
- * - Terça: 08:00 às 19:00 e 20:00 às 21:00
+ * - Segunda a Sexta: 08:00 às 19:00
  * - Sábado: 08:00 às 18:30
+ * - Domingo: Fechado
  */
 
 export const WEEKDAY_HOURS = [
@@ -33,8 +33,6 @@ export const WEEKDAY_HOURS = [
   "18:30",
 ];
 
-export const TUESDAY_HOURS = [...WEEKDAY_HOURS, "20:00", "20:30"];
-
 export const SATURDAY_HOURS = [
   "08:00",
   "08:30",
@@ -59,7 +57,7 @@ export const SATURDAY_HOURS = [
   "18:00",
 ];
 
-export const OPERATING_HOURS = [...TUESDAY_HOURS];
+export const OPERATING_HOURS = [...WEEKDAY_HOURS];
 
 export function getOperatingHoursForDate(dateStr: string): string[] {
   if (!dateStr || dateStr.length < 10) return [...WEEKDAY_HOURS];
@@ -69,9 +67,8 @@ export function getOperatingHoursForDate(dateStr: string): string[] {
   );
   const dayOfWeek = dateObj.getUTCDay();
   if (dayOfWeek === 0) return []; // Domingo fechado
-  if (dayOfWeek === 2) return [...TUESDAY_HOURS]; // Terça-feira estendida 20h-21h
   if (dayOfWeek === 6) return [...SATURDAY_HOURS]; // Sábado até 18:30
-  return [...WEEKDAY_HOURS];
+  return [...WEEKDAY_HOURS]; // Segunda a Sexta até 19:00
 }
 
 export function timeToMinutes(hhmm: string): number {

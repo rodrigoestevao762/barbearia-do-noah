@@ -27,7 +27,7 @@ export default function SettingsPage() {
               <Bell className="w-5 h-5 text-amber-400" /> Horários & Endereço Matriz
             </h3>
             <p className="text-gray-300 text-sm">
-              Seg, Qua, Qui e Sex: 08:00 às 19:00 · Terça: 08:00–19:00 e 20:00–21:00 · Sábado: 08:00 às 18:30 (Domingo fechado).
+              Segunda a Sexta: 08:00 às 19:00 · Sábado: 08:00 às 18:30 (Domingo fechado).
               Localização: Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT.
             </p>
             <button className="px-6 py-3 bg-white/10 text-white rounded-lg opacity-50 cursor-not-allowed font-mono text-xs uppercase tracking-wider">
