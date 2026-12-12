@@ -48,15 +48,7 @@ function loadUsersFromDisk(): StoredUser[] {
       const raw = fs.readFileSync(DISK_FILE, "utf-8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.filter(
-          (u) =>
-            !u.name?.toLowerCase().includes("almir") &&
-            !u.id?.includes("almir") &&
-            !u.id?.includes("barbeiro-noah") &&
-            !u.id?.includes("barbeiro-adrian") &&
-            u.email !== "noahbarberstudio@gmail.com" &&
-            u.email !== "adriansantos@gmail.com"
-        );
+        return parsed;
       }
     }
   } catch (_) {}

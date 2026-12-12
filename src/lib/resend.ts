@@ -166,7 +166,7 @@ export async function sendAppointmentConfirmationEmail({
 }
 
 /**
- * 2. Notificação Imediata de Novo Agendamento Enviada para o Barbeiro / Dono (Noah Ferreira)
+ * 2. Notificação Imediata de Novo Agendamento Enviada para o Barbeiro / Gestor (Pedro Figueira)
  */
 export async function sendNewBookingNotificationToBarber({
   to,

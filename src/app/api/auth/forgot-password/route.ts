@@ -4,11 +4,11 @@ import { sendPasswordResetEmail } from "@/lib/resend";
 import crypto from "crypto";
 
 declare global {
-  var __noah_reset_tokens: Record<string, { email: string; expiresAt: number }> | undefined;
+  var __pf_reset_tokens: Record<string, { email: string; expiresAt: number }> | undefined;
 }
 
-if (!global.__noah_reset_tokens) {
-  global.__noah_reset_tokens = {};
+if (!global.__pf_reset_tokens) {
+  global.__pf_reset_tokens = {};
 }
 
 export async function POST(req: Request) {
@@ -39,10 +39,10 @@ export async function POST(req: Request) {
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = Date.now() + 1000 * 60 * 60; // 1 hora
 
-    if (!global.__noah_reset_tokens) {
-      global.__noah_reset_tokens = {};
+    if (!global.__pf_reset_tokens) {
+      global.__pf_reset_tokens = {};
     }
-    global.__noah_reset_tokens[token] = {
+    global.__pf_reset_tokens[token] = {
       email: cleanEmail,
       expiresAt,
     };

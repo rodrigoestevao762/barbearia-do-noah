@@ -65,10 +65,7 @@ function computeFechamentoSummary(appointments: any[], rawClosings: any[]) {
 
   const sanitizedClosings = rawClosings.map((c: any) => ({
     ...c,
-    closedBy:
-      !c.closedBy || c.closedBy.includes("Noah") || c.closedBy.includes("Bastos")
-        ? "Pedro Figueira (Gestor)"
-        : c.closedBy,
+    closedBy: !c.closedBy ? "Pedro Figueira (Gestor)" : c.closedBy,
   }));
 
   return {

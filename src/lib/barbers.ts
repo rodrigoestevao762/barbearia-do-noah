@@ -24,9 +24,8 @@ export const GENERAL_HOUSE_RATE = 0.52;
 export const CHEMICAL_BARBER_RATE = 0.40;
 export const CHEMICAL_HOUSE_RATE = 0.60;
 
-// Aliases de compatibilidade legada
+// Aliases de compatibilidade de taxa
 export const OWNER_COMMISSION_RATE = 1.0;
-export const ADRIAN_COMMISSION_RATE = GENERAL_BARBER_RATE;
 export const HOUSE_COMMISSION_RATE = GENERAL_HOUSE_RATE;
 export const BARBER_COMMISSION_RATE = GENERAL_BARBER_RATE;
 
@@ -126,17 +125,12 @@ export const BARBERS: BarberData[] = [
 export const EMPLOYEE_BARBERS = BARBERS.filter((b) => !b.isOwner);
 
 export function isOwnerBarberId(barberId?: string | null): boolean {
-  if (!barberId) return true; // Legado sem barberId pertence à cadeira do gestor/matriz
-  return (
-    barberId === OWNER_BARBER_ID ||
-    barberId === "barbeiro-dono" ||
-    barberId === "barbeiro-noah"
-  );
+  if (!barberId) return true; // Sem barberId pertence à cadeira do gestor/matriz
+  return barberId === OWNER_BARBER_ID;
 }
 
 export function getBarberById(id?: string | null): BarberData {
   if (!id) return BARBERS[0];
-  if (id === "barbeiro-dono" || id === "barbeiro-noah") return BARBERS[0];
   const found = BARBERS.find((b) => b.id === id);
   return found || BARBERS[0];
 }

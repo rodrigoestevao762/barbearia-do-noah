@@ -218,7 +218,7 @@ export function setBarberOff(barberId: string, dateStr: string, isOff: boolean):
 }
 
 /**
- * Obtém a pausa de almoço para um barbeiro específico (ex: "barbeiro-adrian").
+ * Obtém a pausa de almoço para um barbeiro específico (ex: "barbeiro-eric").
  */
 export function getBarberLunchBreakTime(barberId: string, dateStr: string): string | null {
   if (!global.__barber_lunch_breaks) global.__barber_lunch_breaks = {};

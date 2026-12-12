@@ -67,7 +67,7 @@ export const authOptions: NextAuthOptions = {
         });
 
         if (matchedBarber) {
-          const customPwd = (global as any).__noah_custom_passwords?.[matchedBarber.email.toLowerCase()];
+          const customPwd = (global as any).__pf_custom_passwords?.[matchedBarber.email.toLowerCase()];
           const isStandardPassword =
             pwd === "123" ||
             pwd === "123456" ||
@@ -165,9 +165,13 @@ export const authOptions: NextAuthOptions = {
             const isMatch = await bcrypt.compare(pwd, user.password);
             if (isMatch) {
               const matchedByEmail = BARBERS.find(
-                (b) => b.email.toLowerCase() === (user.email || "").toLowerCase()
+                (b) => b.id === user.id || b.email.toLowerCase() === (user.email || "").toLowerCase()
               );
-              const barberId = matchedByEmail?.id || (user as any).barberId || null;
+              // Impede login administrativo/barbeiro de contas legadas fora da equipe oficial da Matriz
+              if (user.role !== "CLIENT" && !matchedByEmail) {
+                return null;
+              }
+              const barberId = matchedByEmail?.id || null;
 
               return {
                 id: user.id,

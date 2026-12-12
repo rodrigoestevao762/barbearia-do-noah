@@ -5,7 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import { Lock, CheckCircle2, ArrowRight, AlertCircle, ChevronLeft } from "lucide-react";
 import Link from "next/link";
-import LogoLasBarber from "@/components/LogoLasBarber";
+import LogoPedroFigueira from "@/components/LogoPedroFigueira";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -63,7 +63,7 @@ function ResetPasswordForm() {
       <div className="text-center mb-8">
         <Link href="/" className="inline-block mb-3">
           <div className="flex items-center justify-center mx-auto mb-1">
-            <LogoLasBarber variant="emblem" size={48} />
+            <LogoPedroFigueira variant="emblem" size={48} />
           </div>
         </Link>
         <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-[#DFBA73] font-bold">

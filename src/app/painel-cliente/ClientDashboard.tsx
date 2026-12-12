@@ -13,7 +13,6 @@ import BookingModal from "@/components/BookingModal";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { LogoLasBarber } from "@/components/LogoLasBarber";
 import { BARBERS, OWNER_BARBER_ID, getBarberById } from "@/lib/barbers";
 import { getDisplayTime } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";

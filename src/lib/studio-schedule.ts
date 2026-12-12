@@ -95,7 +95,7 @@ export async function getDayScheduleDB(dateStr: string): Promise<ResolvedDaySche
 }
 
 /**
- * Verifica no banco se a data está fechada (Domingo ou "Studio Fechado" por Noah Ferreira).
+ * Verifica no banco se a data está fechada (Domingo ou fechada pelo gestor Pedro Figueira).
  */
 export async function checkDayStatusDB(dateStr: string): Promise<DayStatus> {
   const baseStatus = checkDayStatus(dateStr);
@@ -233,7 +233,7 @@ export async function setLunchBreakTimeDB(
 }
 
 /**
- * Busca a escala específica de um barbeiro (ex: "barbeiro-adrian") para a data.
+ * Busca a escala específica de um barbeiro (ex: "barbeiro-eric") para a data.
  */
 export async function getBarberDayScheduleDB(
   barberId: string,
@@ -242,7 +242,7 @@ export async function getBarberDayScheduleDB(
   const cleanDate = (dateStr || "").substring(0, 10);
   const studioSchedule = await getDayScheduleDB(cleanDate);
 
-  if (barberId === "barbeiro-pedro" || barberId === "barbeiro-dono" || barberId === "barbeiro-noah") {
+  if (barberId === "barbeiro-pedro") {
     return studioSchedule;
   }
 

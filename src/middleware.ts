@@ -24,7 +24,7 @@ const BLOCKED_URL_PATTERNS = [
   /\.php$/i,                              // Tentativas de execução remota de PHP
 ];
 
-const AUTH_SECRET = process.env.NEXTAUTH_SECRET || "super-secret-noah-barber-key-2026";
+const AUTH_SECRET = process.env.NEXTAUTH_SECRET || "super-secret-pedro-figueira-key-2026";
 
 export async function middleware(request: NextRequest) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";

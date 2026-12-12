@@ -56,9 +56,9 @@ const INITIAL_APPOINTMENTS: StoredAppointment[] = [];
 
 // Singleton global para persistência em memória entre chamadas de API
 declare global {
-  var __noah_appointments: StoredAppointment[] | undefined;
-  var __noah_closings: StoredClosing[] | undefined;
-  var __noah_expenses: StoredExpense[] | undefined;
+  var __pf_appointments: StoredAppointment[] | undefined;
+  var __pf_closings: StoredClosing[] | undefined;
+  var __pf_expenses: StoredExpense[] | undefined;
 }
 
 function loadAppointmentsFromDisk(): StoredAppointment[] {
@@ -67,11 +67,7 @@ function loadAppointmentsFromDisk(): StoredAppointment[] {
       const raw = fs.readFileSync(DISK_FILE, "utf-8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        // Remove apenas resquícios legados de almir
-        return parsed.filter(
-          (a) => !a.id?.includes("almir") && 
-                 !a.user?.name?.toLowerCase().includes("almir")
-        );
+        return parsed;
       }
     }
   } catch (_) {}
@@ -89,17 +85,10 @@ function saveAppointmentsToDisk(apts: StoredAppointment[]): void {
 }
 
 export function getAllStoredAppointments(): StoredAppointment[] {
-  if (!global.__noah_appointments) {
-    const fromDisk = loadAppointmentsFromDisk();
-    global.__noah_appointments = fromDisk.filter(
-      (a) => !a.id?.includes("almir") && 
-             !a.user?.name?.toLowerCase().includes("almir")
-    );
+  if (!global.__pf_appointments) {
+    global.__pf_appointments = loadAppointmentsFromDisk();
   }
-  return (global.__noah_appointments || []).filter(
-    (a) => !a.id?.includes("almir") && 
-           !a.user?.name?.toLowerCase().includes("almir")
-  );
+  return global.__pf_appointments || [];
 }
 
 export function getStoredAppointmentById(id: string): StoredAppointment | undefined {
@@ -147,7 +136,7 @@ export function addStoredAppointment(aptData: Partial<StoredAppointment>): Store
   };
 
   all.unshift(newApt);
-  global.__noah_appointments = all;
+  global.__pf_appointments = all;
   saveAppointmentsToDisk(all);
   return newApt;
 }
@@ -183,21 +172,21 @@ export function updateStoredAppointmentStatus(
 }
 
 export function getStoredClosingsForDate(dateStr: string): StoredClosing[] {
-  const all = global.__noah_closings || [];
+  const all = global.__pf_closings || [];
   return all.filter((c) => c.date.substring(0, 10) === dateStr);
 }
 
 export function addStoredClosing(closingData: StoredClosing): StoredClosing {
-  if (!global.__noah_closings) {
-    global.__noah_closings = [];
+  if (!global.__pf_closings) {
+    global.__pf_closings = [];
   }
-  global.__noah_closings.unshift(closingData);
+  global.__pf_closings.unshift(closingData);
   return closingData;
 }
 
 export function clearAllStoredData(): void {
-  global.__noah_appointments = [];
-  global.__noah_closings = [];
-  global.__noah_expenses = [];
+  global.__pf_appointments = [];
+  global.__pf_closings = [];
+  global.__pf_expenses = [];
   saveAppointmentsToDisk([]);
 }
