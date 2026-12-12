@@ -207,10 +207,10 @@ export const COMBOS_AND_PLANS = [
 ];
 
 export const TEAM_MEMBERS = [
-  { id: "barbeiro-pedro", name: "Pedro Figueira", role: "Gestor & Master Barber", specialty: "Cortes Clássicos, Modernos & Gestão", unit: "Unidade Matriz · Campos Elíseos" },
-  { id: "barbeiro-eric", name: "Eric Caio", role: "Barbeiro Profissional", specialty: "Cortes Modernos, Degradê & Navalha", unit: "Unidade Matriz · Campos Elíseos" },
-  { id: "barbeiro-lucas", name: "Lucas", role: "Barbeiro Profissional", specialty: "Cortes Contemporâneos, Visagismo & Estilo", unit: "Unidade Matriz · Campos Elíseos" },
-  { id: "barbeiro-tierry", name: "Tierry", role: "Barbeiro Profissional", specialty: "Degradê na Navalha, Barboterapia & Alinhamento", unit: "Unidade Matriz · Campos Elíseos" },
-  { id: "barbeiro-matheus", name: "Matheus", role: "Barbeiro Profissional", specialty: "Degradê, Barba na Navalha & Acabamento Fino", unit: "Unidade Matriz · Campos Elíseos" },
-  { id: "barbeiro-gustavo", name: "Gustavo", role: "Barbeiro Profissional", specialty: "Corte Masculino, Social, Freestyle & Barba", unit: "Unidade Matriz · Campos Elíseos" },
+  { id: "barbeiro-pedro", name: "Pedro Figueira", role: "Gestor & Master Barber", specialty: "Cortes Clássicos, Modernos & Gestão", unit: "Unidade Matriz · Campos Elíseos", avatar: "/barbers/pedro-figueira.jpg" },
+  { id: "barbeiro-eric", name: "Eric Caio", role: "Barbeiro Profissional", specialty: "Cortes Modernos, Degradê & Navalha", unit: "Unidade Matriz · Campos Elíseos", avatar: "/barbers/eric-caio.jpg" },
+  { id: "barbeiro-lucas", name: "Lucas", role: "Barbeiro Profissional", specialty: "Cortes Contemporâneos, Visagismo & Estilo", unit: "Unidade Matriz · Campos Elíseos", avatar: "/barbers/lucas.jpg" },
+  { id: "barbeiro-tierry", name: "Tierry", role: "Barbeiro Profissional", specialty: "Degradê na Navalha, Barboterapia & Alinhamento", unit: "Unidade Matriz · Campos Elíseos", avatar: "/barbers/tierry.jpg" },
+  { id: "barbeiro-matheus", name: "Matheus", role: "Barbeiro Profissional", specialty: "Degradê, Barba na Navalha & Acabamento Fino", unit: "Unidade Matriz · Campos Elíseos", avatar: "/barbers/matheus.jpg" },
+  { id: "barbeiro-gustavo", name: "Gustavo", role: "Barbeiro Profissional", specialty: "Corte Masculino, Social, Freestyle & Barba", unit: "Unidade Matriz · Campos Elíseos", avatar: "/barbers/gustavo.jpg" },
 ];

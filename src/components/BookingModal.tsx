@@ -662,7 +662,7 @@ export default function BookingModal({
                         >
                           <div className="flex items-center gap-3.5 sm:gap-4">
                             {/* FOTO OFICIAL DO PROFISSIONAL */}
-                            <div className="relative w-14 h-14 sm:w-18 sm:h-18 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shadow-lg shadow-[#DFBA73]/25 shrink-0">
+                            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shadow-lg shadow-[#DFBA73]/25 shrink-0">
                               <Image
                                 src={barber.avatar}
                                 alt={barber.name}

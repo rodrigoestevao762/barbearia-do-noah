@@ -433,34 +433,45 @@ export default function NossaAreaSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {TEAM_MEMBERS.map((member) => (
             <div
               key={member.id}
-              className="rounded-2xl border border-white/10 bg-[#050608] hover:border-[#DFBA73]/50 transition-colors p-5 flex flex-col justify-between gap-4 shadow-xl"
+              className="rounded-3xl border border-white/10 bg-[#050608] hover:border-[#DFBA73]/50 transition-all overflow-hidden flex flex-col justify-between shadow-xl group"
             >
               <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#DFBA73]/15 border border-[#DFBA73]/30 flex items-center justify-center text-[#DFBA73] font-serif font-bold text-lg">
-                    {member.name.charAt(0)}
+                <div className="relative h-80 w-full overflow-hidden bg-black">
+                  <img
+                    src={member.avatar}
+                    alt={member.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover object-top transition-transform duration-700 md:group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#050608] via-[#050608]/20 to-transparent pointer-events-none" />
+                  <div className="absolute top-3.5 left-3.5">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-black bg-gradient-to-r from-[#F5D799] to-[#DFBA73] px-3 py-1 rounded-full shadow-lg">
+                      {member.role}
+                    </span>
                   </div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#DFBA73] bg-[#DFBA73]/10 px-2.5 py-0.5 rounded-full border border-[#DFBA73]/25">
-                    {member.role}
-                  </span>
                 </div>
-                <h4 className="text-xl font-serif text-white">{member.name}</h4>
-                <p className="text-xs text-gray-300 font-light mt-1">{member.specialty}</p>
-                <p className="text-[11px] text-gray-500 font-mono mt-2">{member.unit}</p>
+
+                <div className="p-5 pt-3">
+                  <h4 className="text-2xl font-serif text-white">{member.name}</h4>
+                  <p className="text-xs text-gray-300 font-light mt-1 leading-relaxed">{member.specialty}</p>
+                  <p className="text-[11px] text-[#DFBA73]/80 font-mono mt-2">{member.unit}</p>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onOpenBooking?.(undefined, member.id)}
-                className="w-full py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-[#DFBA73] text-gray-200 hover:text-black border border-white/10 hover:border-[#DFBA73] text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer font-mono"
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Agendar com {member.name.split(" ")[0]}</span>
-              </button>
+              <div className="px-5 pb-5">
+                <button
+                  type="button"
+                  onClick={() => onOpenBooking?.(undefined, member.id)}
+                  className="w-full py-3 px-4 rounded-xl bg-white/[0.04] hover:bg-[#DFBA73] text-gray-200 hover:text-black border border-white/10 hover:border-[#DFBA73] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer font-mono"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Agendar com {member.name.split(" ")[0]}</span>
+                </button>
+              </div>
             </div>
           ))}
         </div>
