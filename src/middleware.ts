@@ -101,25 +101,48 @@ export async function middleware(request: NextRequest) {
     });
   }
 
-  // Fallback 3: Secret legado de transição
-  if (!token) {
-    token = await getToken({
-      req: request,
-      secret: "super-secret-barber-key-123",
-    });
+  // Valida que sessões não-CLIENT pertencem exclusivamente aos 6 barbeiros oficiais da Pedro Figueira Barbearia
+  const VALID_BARBER_IDS = new Set([
+    "barbeiro-pedro",
+    "barbeiro-eric",
+    "barbeiro-lucas",
+    "barbeiro-tierry",
+    "barbeiro-matheus",
+    "barbeiro-gustavo",
+  ]);
+  const VALID_BARBER_EMAILS = new Set([
+    "pedro_apcf@hotmail.com",
+    "pedrofigueirabarbearia@gmail.com",
+    "ericdbx13@gmail.com",
+    "lucasmimosiano@gmail.com",
+    "lucastierry088@gmail.com",
+    "matheussilvasiqueira2@gmail.com",
+    "gusstavomelo17@gmail.com",
+  ]);
+
+  let isRevokedSession = Boolean((token as any)?.invalidated || (token as any)?.role === "INVALID");
+  if (token && (token as any).role !== "CLIENT") {
+    const tId = String((token as any).barberId || (token as any).id || "");
+    const tEmail = String((token as any).email || "").toLowerCase();
+    if (!VALID_BARBER_IDS.has(tId) && !VALID_BARBER_EMAILS.has(tEmail)) {
+      isRevokedSession = true;
+    }
   }
 
-  // Fallback 4: Secret legado com cookie insecure
-  if (!token) {
-    token = await getToken({
-      req: request,
-      secret: "super-secret-barber-key-123",
-      cookieName: "next-auth.session-token",
-    });
+  // Se sessão antiga/revogada (ex: Noah/Adrian) ou cookie inválido em rota protegida -> limpa cookie e manda para /login
+  if (isRevokedSession || (!token && hasSessionCookie && (isDashboardRoute || isClientRoute))) {
+    const res = isLoginRoute
+      ? NextResponse.next()
+      : NextResponse.redirect(new URL("/login", request.url));
+    res.cookies.delete("next-auth.session-token");
+    res.cookies.delete("__Secure-next-auth.session-token");
+    res.cookies.delete("next-auth.callback-url");
+    res.cookies.delete("next-auth.csrf-token");
+    return res;
   }
 
-  // Se tentar acessar rota protegida sem sessão ativa nem cookie de autenticação
-  if (!token && !hasSessionCookie && (isDashboardRoute || isClientRoute)) {
+  // Se tentar acessar rota protegida sem sessão ativa
+  if (!token && (isDashboardRoute || isClientRoute)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", url);
     return NextResponse.redirect(loginUrl);

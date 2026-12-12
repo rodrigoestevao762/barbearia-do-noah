@@ -202,9 +202,30 @@ export const authOptions: NextAuthOptions = {
         token.email = user.email;
         token.phone = (user as any).phone || null;
       }
+
+      const role = String(token.role || "CLIENT");
+      if (role !== "CLIENT") {
+        const tId = String(token.barberId || token.id || "");
+        const tEmail = String(token.email || "").toLowerCase();
+        const isOfficial = BARBERS.some(
+          (b) => b.id === tId || b.email.toLowerCase() === tEmail
+        );
+        if (!isOfficial) {
+          (token as any).invalidated = true;
+          token.id = "";
+          token.role = "INVALID";
+          token.barberId = null;
+          token.name = "";
+          token.email = "";
+        }
+      }
+
       return token;
     },
     async session({ session, token }) {
+      if ((token as any)?.invalidated || token?.role === "INVALID") {
+        return { expires: session.expires } as any;
+      }
       if (token && session.user) {
         (session.user as any).id = token.id;
         (session.user as any).role = token.role;

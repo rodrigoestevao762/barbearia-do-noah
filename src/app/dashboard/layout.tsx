@@ -39,12 +39,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId));
   const isAdmin = !isEmployee && userRole === "ADMIN";
 
-  // Proteção de segurança: redireciona clientes ou não autenticados
+  // Proteção de segurança: redireciona clientes, sessões antigas revogadas ou não autenticados
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace("/login?callbackUrl=/dashboard");
-    } else if (status === "authenticated" && (session?.user as any)?.role === "CLIENT") {
-      router.replace("/painel-cliente");
+    } else if (status === "authenticated") {
+      const role = (session?.user as any)?.role;
+      if (!session?.user?.email || role === "INVALID") {
+        signOut({ callbackUrl: "/login" });
+      } else if (role === "CLIENT") {
+        router.replace("/painel-cliente");
+      }
     }
   }, [status, session, router]);
 
