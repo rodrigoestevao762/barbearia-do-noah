@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     "Barbearia Pico do Amor Cuiabá",
     "Corte Masculino Cuiabá",
     "Barboterapia",
-    "AppBarber Pedro Figueira",
+    "Agendamento Barbearia Cuiabá",
   ],
   authors: [{ name: "Pedro Figueira Barbearia" }],
   icons: {
@@ -58,7 +58,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Pedro Figueira Barbearia | Cuiabá - MT",
     description:
-      "Duas unidades em Cuiabá para cuidar do seu visual com maestria: Campos Elíseos e Pico do Amor. Agende pelo AppBarber.",
+      "Duas unidades em Cuiabá para cuidar do seu visual com maestria: Campos Elíseos (Matriz) e Pico do Amor. Agende online na Unidade Matriz.",
     url: SITE_URL,
     siteName: "Pedro Figueira Barbearia",
     images: [
@@ -82,7 +82,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Pedro Figueira Barbearia",
     description:
-      "Duas unidades em Cuiabá - MT: Campos Elíseos e Pico do Amor. Agende seu horário pelo AppBarber.",
+      "Duas unidades em Cuiabá - MT: Campos Elíseos (Matriz) e Pico do Amor. Agende seu horário online na Unidade Matriz.",
     images: [`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`],
   },
   alternates: {

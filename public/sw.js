@@ -1,7 +1,6 @@
-// Service Worker para Pedro Figueira Barbearia PWA
-const CACHE_NAME = 'pedro-figueira-v1';
+// Service Worker para Pedro Figueira Barbearia PWA (v2 - sem cache de HTML)
+const CACHE_NAME = 'pedro-figueira-v2';
 const ASSETS_TO_CACHE = [
-  '/',
   '/manifest.json',
   '/favicon.ico',
   '/icon.png?v=pf-2026-v1',
@@ -38,8 +37,17 @@ self.addEventListener('fetch', (event) => {
     event.request.method !== 'GET' ||
     event.request.url.includes('/api/') ||
     event.request.url.includes('/dashboard') ||
-    event.request.url.includes('/painel-cliente')
+    event.request.url.includes('/painel-cliente') ||
+    event.request.url.includes('/login')
   ) {
+    return;
+  }
+
+  // Navegação HTML sempre busca a versão mais recente da rede (evita tela antiga presa no cache)
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' }).catch(() => caches.match('/'))
+    );
     return;
   }
 

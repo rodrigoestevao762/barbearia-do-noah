@@ -52,7 +52,7 @@ export default function PoliticaPrivacidadePage() {
               Quem Somos e Compromisso com a Privacidade
             </h2>
             <p className="text-gray-400 font-light leading-relaxed">
-              A <strong>Pedro Figueira Barbearia</strong>, com duas unidades em Cuiabá - MT (<strong>Campos Elíseos</strong> e <strong>Pico do Amor</strong>), garante sigilo e respeito às informações fornecidas pelos nossos clientes durante a navegação no site e no atendimento via WhatsApp ou AppBarber oficial.
+              A <strong>Pedro Figueira Barbearia</strong>, com duas unidades em Cuiabá - MT (<strong>Campos Elíseos · Matriz</strong> e <strong>Pico do Amor</strong>), garante sigilo e respeito às informações fornecidas pelos nossos clientes durante o agendamento online no sistema da Matriz ou no atendimento via WhatsApp.
             </p>
           </section>
 
@@ -71,7 +71,7 @@ export default function PoliticaPrivacidadePage() {
               </li>
               <li className="flex items-start gap-3">
                 <CheckCircle2 className="w-5 h-5 text-[#DFBA73] shrink-0 mt-0.5" />
-                <span><strong>Agendamentos via AppBarber / WhatsApp:</strong> Ao clicar em agendar, você é direcionado ao ambiente oficial da plataforma AppBarber ou ao WhatsApp oficial da unidade escolhida.</span>
+                <span><strong>Agendamento Online (Matriz) & WhatsApp:</strong> Os agendamentos online realizados pelo site pertencem à Unidade Matriz (Campos Elíseos) e ficam protegidos em seu Painel do Cliente; atendimentos da unidade Pico do Amor seguem via WhatsApp oficial.</span>
               </li>
             </ul>
           </section>

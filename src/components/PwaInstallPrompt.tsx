@@ -28,7 +28,7 @@ export default function PwaInstallPrompt() {
 
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker
-          .register("/sw.js")
+          .register("/sw.js", { updateViaCache: "none" })
           .then((reg) => {
             reg.update();
             console.log("PWA Service Worker ativo:", reg.scope);
@@ -239,7 +239,7 @@ export default function PwaInstallPrompt() {
                 /* INSTRUÇÕES PARA ANDROID / COMPUTADOR */
                 <div className="space-y-4">
                   <p className="text-xs text-gray-300 leading-relaxed">
-                    Você pode instalar a Pedro Figueira Barbearia na tela inicial do seu aparelho para acessar horários, valores e agendamento rápido pelo AppBarber com 1 toque.
+                    Você pode instalar a Pedro Figueira Barbearia na tela inicial do seu aparelho para acessar horários, valores, agendamento online na Unidade Matriz e seu painel com 1 toque.
                   </p>
 
                   <div className="p-4 rounded-2xl bg-[#DFBA73]/10 border border-[#DFBA73]/30 flex items-center gap-3">
