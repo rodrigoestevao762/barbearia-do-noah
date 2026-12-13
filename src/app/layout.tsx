@@ -44,16 +44,17 @@ export const metadata: Metadata = {
   authors: [{ name: "Pedro Figueira Barbearia" }],
   icons: {
     icon: [
-      { url: "/brand/pedro-figueira-square-512.png?v=pf-2026-v1", sizes: "512x512", type: "image/png" },
-      { url: "/icon-512.png?v=pf-2026-v1", sizes: "512x512", type: "image/png" },
-      { url: "/icon-192.png?v=pf-2026-v1", sizes: "192x192", type: "image/png" },
-      { url: "/icon.png?v=pf-2026-v1", sizes: "32x32", type: "image/png" },
-      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-48.png?v=pf-2026-v2", sizes: "48x48", type: "image/png" },
+      { url: "/icon-96.png?v=pf-2026-v2", sizes: "96x96", type: "image/png" },
+      { url: "/icon-192.png?v=pf-2026-v2", sizes: "192x192", type: "image/png" },
+      { url: "/icon.png?v=pf-2026-v2", sizes: "192x192", type: "image/png" },
+      { url: "/brand/pedro-figueira-square-512.png?v=pf-2026-v2", sizes: "512x512", type: "image/png" },
+      { url: "/favicon.ico?v=pf-2026-v2", sizes: "48x48 96x96" },
     ],
     apple: [
-      { url: "/apple-icon.png?v=pf-2026-v1", sizes: "180x180", type: "image/png" },
+      { url: "/apple-icon.png?v=pf-2026-v2", sizes: "180x180", type: "image/png" },
     ],
-    shortcut: "/favicon.ico",
+    shortcut: "/favicon.ico?v=pf-2026-v2",
   },
   manifest: "/manifest.json",
   openGraph: {
@@ -133,6 +134,7 @@ const jsonLd = {
       "priceRange": "$$",
       "sameAs": [
         "https://www.instagram.com/pedrofigueirabarbearia/",
+        "https://www.facebook.com/pedrofigueirabarbearia/",
         "https://sites.appbarber.com.br/pedrofigueiraba-1zpn",
       ],
       "address": {
@@ -152,7 +154,10 @@ const jsonLd = {
       "url": SITE_URL,
       "telephone": "+55-65-99944-8021",
       "priceRange": "$$",
-      "sameAs": ["https://www.instagram.com/pedrofigueirabarbearia/"],
+      "sameAs": [
+        "https://www.instagram.com/pedrofigueirabarbearia/",
+        "https://www.facebook.com/pedrofigueirabarbearia/",
+      ],
       "address": {
         "@type": "PostalAddress",
         "streetAddress": "Av. General Melo, 1527 - Pico do Amor",
@@ -176,12 +181,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Pedro Figueira" />
-        <link rel="icon" type="image/png" sizes="512x512" href="/brand/pedro-figueira-square-512.png?v=pf-2026-v1" />
-        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=pf-2026-v1" />
-        <link rel="icon" type="image/png" sizes="32x32" href="/icon.png?v=pf-2026-v1" />
-        <link rel="icon" type="image/x-icon" href="/favicon.ico?v=pf-2026-v1" />
-        <link rel="shortcut icon" href="/favicon.ico?v=pf-2026-v1" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png?v=pf-2026-v1" />
+        <link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png?v=pf-2026-v2" />
+        <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png?v=pf-2026-v2" />
+        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=pf-2026-v2" />
+        <link rel="icon" type="image/png" sizes="512x512" href="/brand/pedro-figueira-square-512.png?v=pf-2026-v2" />
+        <link rel="icon" type="image/x-icon" sizes="48x48 96x96" href="/favicon.ico?v=pf-2026-v2" />
+        <link rel="shortcut icon" href="/favicon.ico?v=pf-2026-v2" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png?v=pf-2026-v2" />
         <meta property="og:image" content={`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`} />
         <meta property="og:image:secure_url" content={`${SITE_URL}/brand/pedro-figueira-og.png?v=pf-2026-v1`} />
         <meta property="og:image:type" content="image/png" />
