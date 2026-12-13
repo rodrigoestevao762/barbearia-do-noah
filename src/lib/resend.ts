@@ -6,10 +6,234 @@ export const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://pedrofigueirabarbearia.com.br";
 const DEFAULT_FROM =
-  process.env.RESEND_FROM || "Pedro Figueira Barbearia <nao-responda@pedrofigueirabarbearia.com.br>";
+  process.env.RESEND_FROM || "Pedro Figueira Barbearia <agendamento@pedrofigueirabarbearia.com.br>";
+const LOGO_URL = `${SITE_URL}/brand/pedro-figueira-square-512.png?v=pf-2026-v2`;
+
+const FONT_SERIF = `'Cormorant Garamond', Georgia, 'Times New Roman', serif`;
+const FONT_SANS = `'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`;
+
+function escapeHtml(value: string | number | null | undefined): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatPriceBRL(value: number): string {
+  return Number(value || 0).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
+}
+
+interface DetailItem {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}
+
+function renderDetailTable(rows: DetailItem[]): string {
+  const rowsHtml = rows
+    .map((row, idx) => {
+      const isLast = idx === rows.length - 1;
+      const borderStyle = isLast ? "border-bottom: none;" : "border-bottom: 1px solid #1E2430;";
+      const valueColor = row.highlight ? "#F3D38C" : "#F3F4F6";
+      const valueWeight = row.highlight ? "700" : "500";
+      return `
+        <tr>
+          <td style="padding: 13px 0; ${borderStyle} font-family: ${FONT_SANS}; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9CA3AF; vertical-align: top; width: 42%;">
+            ${escapeHtml(row.label)}
+          </td>
+          <td style="padding: 13px 0; ${borderStyle} font-family: ${FONT_SANS}; font-size: 14px; font-weight: ${valueWeight}; color: ${valueColor}; text-align: right; vertical-align: top; width: 58%;">
+            ${escapeHtml(row.value)}
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #10141C; border: 1px solid #2A2418; border-radius: 16px; margin: 24px 0;">
+      <tr>
+        <td style="padding: 8px 22px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            ${rowsHtml}
+          </table>
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+function buildEmailLayout({
+  documentTitle,
+  preheader,
+  eyebrow,
+  headline,
+  badgeText,
+  badgeTone = "gold",
+  introHtml,
+  bodyHtml,
+  ctaLabel,
+  ctaUrl,
+  footnoteHtml = "",
+}: {
+  documentTitle: string;
+  preheader: string;
+  eyebrow: string;
+  headline: string;
+  badgeText?: string;
+  badgeTone?: "gold" | "emerald";
+  introHtml: string;
+  bodyHtml: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  footnoteHtml?: string;
+}): string {
+  const year = new Date().getFullYear();
+  const badgeStyles =
+    badgeTone === "emerald"
+      ? "background-color: #0B251D; border: 1px solid #1E5A45; color: #6EE7B7;"
+      : "background-color: #1F190D; border: 1px solid #594420; color: #F3D38C;";
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <title>${escapeHtml(documentTitle)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+    body, table, td, p, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    img { border: 0; outline: none; text-decoration: none; display: block; }
+    @media only screen and (max-width: 620px) {
+      .email-shell { padding: 20px 10px !important; }
+      .email-card-pad { padding: 28px 20px !important; }
+      .headline { font-size: 26px !important; }
+    }
+  </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #050608; color: #F9FAFB; font-family: ${FONT_SANS};">
+  <!-- Preheader oculto exibido na prévia da caixa de entrada -->
+  <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #050608;">
+    ${escapeHtml(preheader)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #050608;">
+    <tr>
+      <td align="center" class="email-shell" style="padding: 40px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; background-color: #0B0E14; border: 1px solid #3D311B; border-radius: 24px; overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);">
+          <!-- Barra dourada superior -->
+          <tr>
+            <td style="height: 4px; background: linear-gradient(90deg, #8F6B29 0%, #F3D38C 50%, #8F6B29 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+
+          <tr>
+            <td class="email-card-pad" style="padding: 40px 36px 36px 36px;">
+              <!-- Cabeçalho com Logomarca Oficial -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="padding-bottom: 18px;">
+                    <a href="${SITE_URL}" target="_blank" style="text-decoration: none; display: inline-block;">
+                      <img src="${LOGO_URL}" alt="Pedro Figueira Barbearia" width="88" height="88" style="width: 88px; height: 88px; border-radius: 999px; border: 2px solid #DFBA73; background-color: #050608; margin: 0 auto;" />
+                    </a>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="font-family: ${FONT_SERIF}; font-size: 26px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #FFFFFF; line-height: 1.2;">
+                    Pedro Figueira
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding-top: 6px; font-family: ${FONT_SANS}; font-size: 11px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: #DFBA73;">
+                    ${escapeHtml(eyebrow)}
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Divisor dourado sutil -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 26px 0;">
+                <tr>
+                  <td style="height: 1px; background: linear-gradient(90deg, transparent 0%, #3E331D 50%, transparent 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+                </tr>
+              </table>
+
+              <!-- Selo e Título -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                ${
+                  badgeText
+                    ? `<tr>
+                        <td align="center" style="padding-bottom: 16px;">
+                          <span style="display: inline-block; ${badgeStyles} font-family: ${FONT_SANS}; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; padding: 7px 16px; border-radius: 999px;">
+                            ${escapeHtml(badgeText)}
+                          </span>
+                        </td>
+                      </tr>`
+                    : ""
+                }
+                <tr>
+                  <td align="center" class="headline" style="font-family: ${FONT_SERIF}; font-size: 30px; font-weight: 700; color: #FFFFFF; line-height: 1.2; padding-bottom: 12px;">
+                    ${escapeHtml(headline)}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="font-family: ${FONT_SANS}; font-size: 15px; line-height: 1.7; color: #D1D5DB; text-align: center;">
+                    ${introHtml}
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Conteúdo específico -->
+              ${bodyHtml}
+
+              <!-- Botão principal -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 30px 0 12px 0;">
+                <tr>
+                  <td align="center">
+                    <a href="${escapeHtml(ctaUrl)}" target="_blank" style="display: inline-block; background-color: #DFBA73; background: linear-gradient(135deg, #F5D799 0%, #DFBA73 55%, #B88B38 100%); color: #050608; font-family: ${FONT_SANS}; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; padding: 16px 36px; border-radius: 12px;">
+                      ${escapeHtml(ctaLabel)}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              ${footnoteHtml}
+            </td>
+          </tr>
+
+          <!-- Rodapé institucional -->
+          <tr>
+            <td style="background-color: #07090D; border-top: 1px solid #1C202B; padding: 24px 28px; text-align: center;">
+              <p style="margin: 0 0 6px 0; font-family: ${FONT_SANS}; font-size: 12px; font-weight: 600; color: #DFBA73; letter-spacing: 0.06em;">
+                Pedro Figueira Barbearia · Tradição, Precisão &amp; Estilo
+              </p>
+              <p style="margin: 0 0 10px 0; font-family: ${FONT_SANS}; font-size: 12px; color: #9CA3AF; line-height: 1.6;">
+                Unidade Matriz: Av. General Mello, 2602 — Campos Elíseos, Cuiabá - MT<br>
+                Unidade Filial: Av. General Melo, 1527 — Pico do Amor, Cuiabá - MT
+              </p>
+              <p style="margin: 0; font-family: ${FONT_SANS}; font-size: 11px; color: #6B7280;">
+                <a href="${SITE_URL}" target="_blank" style="color: #9CA3AF; text-decoration: underline;">pedrofigueirabarbearia.com.br</a>
+                &nbsp;&middot;&nbsp;
+                <a href="https://www.instagram.com/pedrofigueirabarbearia/" target="_blank" style="color: #9CA3AF; text-decoration: underline;">@pedrofigueirabarbearia</a>
+                &nbsp;&middot;&nbsp;
+                &copy; ${year}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
 
 /**
- * 1. Confirmação de Agendamento Enviada para o Cliente VIP
+ * 1. Confirmação de Agendamento Enviada para o Cliente
  */
 export async function sendAppointmentConfirmationEmail({
   to,
@@ -41,118 +265,83 @@ export async function sendAppointmentConfirmationEmail({
     return { success: true, simulated: true };
   }
 
+  const formattedPrice = formatPriceBRL(servicePrice);
+  const detailsHtml = renderDetailTable([
+    { label: "Serviço", value: serviceName, highlight: true },
+    { label: "Data", value: appointmentDate },
+    { label: "Horário", value: appointmentTime, highlight: true },
+    { label: "Profissional", value: barberName },
+    { label: "Valor e Duração", value: `${formattedPrice} · ${serviceDuration} min`, highlight: true },
+    { label: "Pagamento", value: `${paymentMethod} (no atendimento)` },
+    { label: "Unidade", value: "Matriz · Av. General Mello, 2602, Campos Elíseos" },
+  ]);
+
+  const accessBoxHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #16130B; border: 1px dashed #695023; border-radius: 14px; margin: 8px 0 4px 0;">
+      <tr>
+        <td style="padding: 18px 20px;">
+          <p style="margin: 0 0 6px 0; font-family: ${FONT_SANS}; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #F3D38C;">
+            Seu Acesso ao Painel do Cliente
+          </p>
+          <p style="margin: 0 0 10px 0; font-family: ${FONT_SANS}; font-size: 13px; color: #D1D5DB; line-height: 1.55;">
+            Acompanhe seu histórico, confirme detalhes ou solicite reagendamento direto pelo painel:
+          </p>
+          <p style="margin: 0; font-family: ${FONT_SANS}; font-size: 13px; color: #F9FAFB; line-height: 1.7;">
+            <strong style="color: #DFBA73;">E-mail:</strong> ${escapeHtml(clientEmail)}
+            ${
+              clientPassword
+                ? `<br><strong style="color: #DFBA73;">Senha inicial:</strong> ${escapeHtml(clientPassword)}`
+                : ""
+            }
+          </p>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = buildEmailLayout({
+    documentTitle: "Agendamento Confirmado — Pedro Figueira Barbearia",
+    preheader: `Horário confirmado: ${serviceName} com ${barberName} em ${appointmentDate} às ${appointmentTime}.`,
+    eyebrow: "Unidade Matriz · Campos Elíseos",
+    badgeText: "✓ Agendamento Confirmado",
+    badgeTone: "emerald",
+    headline: `Olá, ${clientName}!`,
+    introHtml: `Seu horário na <strong style="color: #FFFFFF;">Pedro Figueira Barbearia</strong> foi reservado com sucesso. Tudo está preparado para recebê-lo com pontualidade e excelência.`,
+    bodyHtml: detailsHtml + accessBoxHtml,
+    ctaLabel: "Acessar Meu Painel",
+    ctaUrl: `${SITE_URL}/painel-cliente`,
+    footnoteHtml: `
+      <p style="margin: 18px 0 0 0; font-family: ${FONT_SANS}; font-size: 12px; color: #9CA3AF; text-align: center; line-height: 1.6;">
+        Ambiente climatizado · Café expresso e bebidas cortesia · Em caso de imprevisto, acesse seu painel com antecedência.
+      </p>
+    `,
+  });
+
+  const text = [
+    `Olá, ${clientName}!`,
+    ``,
+    `Seu agendamento na Pedro Figueira Barbearia (Unidade Matriz) foi confirmado:`,
+    `- Serviço: ${serviceName}`,
+    `- Data: ${appointmentDate} às ${appointmentTime}`,
+    `- Profissional: ${barberName}`,
+    `- Valor: ${formattedPrice} (${serviceDuration} min)`,
+    `- Pagamento: ${paymentMethod} (no atendimento)`,
+    `- Endereço: Av. General Mello, 2602 — Campos Elíseos, Cuiabá - MT`,
+    ``,
+    `Acesse seu painel em: ${SITE_URL}/painel-cliente`,
+    `E-mail de acesso: ${clientEmail}`,
+    clientPassword ? `Senha inicial: ${clientPassword}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   try {
     const { data, error } = await resend.emails.send({
       from: DEFAULT_FROM,
       to,
-      subject: `Atendimento Confirmado • Pedro Figueira Barbearia — ${appointmentDate} às ${appointmentTime}`,
-      html: `
-        <!DOCTYPE html>
-        <html lang="pt-BR">
-        <head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Atendimento Confirmado — Pedro Figueira Barbearia</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #050608; color: #FFFFFF; margin: 0; padding: 40px 16px; }
-            .container { max-width: 580px; margin: 0 auto; background: linear-gradient(180deg, #0A0D14 0%, #050608 100%); border: 1px solid rgba(223, 186, 115, 0.45); border-radius: 24px; padding: 40px 28px; box-shadow: 0 25px 70px rgba(0,0,0,0.95); }
-            .emblem { text-align: center; margin-bottom: 24px; }
-            .diamond { display: inline-block; width: 44px; height: 44px; border: 2px solid #DFBA73; transform: rotate(45deg); line-height: 44px; text-align: center; }
-            .diamond-text { display: inline-block; transform: rotate(-45deg); color: #DFBA73; font-size: 20px; font-weight: bold; font-family: serif; }
-            .logo-text { font-family: Georgia, serif; font-size: 22px; color: #FFFFFF; letter-spacing: 4px; text-transform: uppercase; text-align: center; margin: 14px 0 4px 0; font-weight: 700; }
-            .tagline { color: #DFBA73; font-size: 10px; text-transform: uppercase; letter-spacing: 3px; text-align: center; margin: 0 0 24px 0; font-weight: 600; font-family: monospace; }
-            .divider { height: 1px; background: linear-gradient(to right, transparent, rgba(223, 186, 115, 0.4), transparent); margin: 24px 0; }
-            .badge-success { background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #10B981; font-size: 11px; text-transform: uppercase; font-family: monospace; font-weight: bold; letter-spacing: 2px; padding: 6px 14px; border-radius: 999px; display: inline-block; margin-bottom: 16px; }
-            h2 { font-size: 22px; font-weight: 600; color: #FFFFFF; margin: 8px 0 12px 0; font-family: Georgia, serif; }
-            p { color: #D1D5DB; font-size: 14px; line-height: 1.7; margin: 12px 0; }
-            .card-details { background: rgba(255,255,255,0.03); border: 1px solid rgba(223, 186, 115, 0.3); border-radius: 16px; padding: 22px 20px; margin: 24px 0; }
-            .detail-row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px; }
-            .detail-row:last-child { border-bottom: none; padding-bottom: 0; }
-            .detail-label { color: #9CA3AF; text-transform: uppercase; font-family: monospace; font-size: 11px; letter-spacing: 1px; }
-            .detail-value { color: #FFFFFF; font-weight: 600; text-align: right; }
-            .detail-gold { color: #DFBA73; font-weight: bold; }
-            .vip-box { background: rgba(223, 186, 115, 0.08); border: 1px dashed rgba(223, 186, 115, 0.4); border-radius: 14px; padding: 18px 20px; margin: 22px 0; }
-            .vip-title { color: #F5D799; font-size: 11px; text-transform: uppercase; letter-spacing: 2px; font-family: monospace; font-weight: bold; margin-bottom: 8px; }
-            .btn-wrap { text-align: center; margin: 32px 0 20px 0; }
-            .btn { display: inline-block; background: linear-gradient(135deg, #F5D799 0%, #DFBA73 50%, #B88B38 100%); color: #050608 !important; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 2px; text-decoration: none; padding: 16px 36px; border-radius: 12px; box-shadow: 0 8px 25px rgba(223, 186, 115, 0.35); font-family: monospace; }
-            .footer { text-align: center; color: #6B7280; font-size: 10px; margin-top: 32px; letter-spacing: 1.5px; text-transform: uppercase; font-family: monospace; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="emblem">
-              <div class="diamond">
-                <span class="diamond-text">P</span>
-              </div>
-              <h1 class="logo-text">PEDRO FIGUEIRA BARBEARIA</h1>
-              <p class="tagline">Unidade Matriz • Campos Elíseos · Cuiabá - MT</p>
-            </div>
-            
-            <div class="divider"></div>
-
-            <div style="text-align: center;">
-              <span class="badge-success">✓ Agendamento Confirmado</span>
-              <h2>Olá, ${clientName}!</h2>
-              <p>Seu atendimento na <strong>Pedro Figueira Barbearia (Unidade Matriz)</strong> foi reservado com sucesso.</p>
-            </div>
-
-            <div class="card-details">
-              <div class="detail-row">
-                <span class="detail-label">Ritual Escolhido</span>
-                <span class="detail-value detail-gold">${serviceName}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Data</span>
-                <span class="detail-value">${appointmentDate}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Horário</span>
-                <span class="detail-value detail-gold">${appointmentTime}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Master Barber</span>
-                <span class="detail-value">${barberName}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Investimento</span>
-                <span class="detail-value detail-gold">R$ ${servicePrice},00 (${serviceDuration} min)</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Forma de Pagamento</span>
-                <span class="detail-value">${paymentMethod} (no estúdio)</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Localização</span>
-                <span class="detail-value">Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT</span>
-              </div>
-            </div>
-
-            <div class="vip-box">
-              <div class="vip-title">★ Sua Conta VIP de Cliente</div>
-              <p style="margin: 0 0 6px 0; font-size: 13px; color: #E5E7EB;">
-                Você pode acompanhar seus horários, remarcar ou solicitar novos atendimentos pelo seu Painel VIP:
-              </p>
-              <p style="margin: 4px 0; font-size: 12px; font-family: monospace; color: #DFBA73;">
-                <strong>E-mail:</strong> ${clientEmail}<br>
-                ${clientPassword ? `<strong>Senha inicial:</strong> ${clientPassword}` : ""}
-              </p>
-            </div>
-
-            <div class="btn-wrap">
-              <a href="${SITE_URL}/painel-cliente" class="btn" target="_blank">Acessar Meu Painel VIP</a>
-            </div>
-
-            <p style="font-size: 11px; color: #9CA3AF; text-align: center; margin-top: 20px;">
-              Estúdio 100% climatizado • Café expresso & bebidas cortesia • Som ambiente relaxante
-            </p>
-          </div>
-
-          <div class="footer">
-            &copy; ${new Date().getFullYear()} Pedro Figueira Barbearia • Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT
-          </div>
-        </body>
-        </html>
-      `,
+      subject: `Agendamento Confirmado · ${appointmentDate} às ${appointmentTime} — Pedro Figueira Barbearia`,
+      html,
+      text,
     });
 
     if (error) {
@@ -167,7 +356,7 @@ export async function sendAppointmentConfirmationEmail({
 }
 
 /**
- * 2. Notificação Imediata de Novo Agendamento Enviada para o Barbeiro / Gestor (Pedro Figueira)
+ * 2. Notificação Imediata de Novo Agendamento Enviada para o Barbeiro / Gestor
  */
 export async function sendNewBookingNotificationToBarber({
   to,
@@ -200,86 +389,56 @@ export async function sendNewBookingNotificationToBarber({
     return { success: true, simulated: true };
   }
 
+  const formattedPrice = formatPriceBRL(servicePrice);
+  const detailsHtml = renderDetailTable([
+    { label: "Cliente", value: clientName, highlight: true },
+    { label: "WhatsApp", value: clientPhone || "Não informado" },
+    { label: "E-mail", value: clientEmail || "Não informado" },
+    { label: "Serviço", value: `${serviceName} (${formattedPrice})`, highlight: true },
+    { label: "Data", value: appointmentDate },
+    { label: "Horário", value: appointmentTime, highlight: true },
+    { label: "Pagamento", value: paymentMethod },
+  ]);
+
+  const html = buildEmailLayout({
+    documentTitle: "Novo Agendamento — Pedro Figueira Barbearia",
+    preheader: `Novo cliente na agenda: ${clientName} para ${serviceName} em ${appointmentDate} às ${appointmentTime}.`,
+    eyebrow: "Agenda Profissional · Unidade Matriz",
+    badgeText: "Novo Horário Reservado",
+    badgeTone: "gold",
+    headline: `Olá, ${barberName}!`,
+    introHtml: `Um novo agendamento acabou de entrar na sua agenda da <strong style="color: #FFFFFF;">Unidade Matriz</strong>. Confira os detalhes abaixo:`,
+    bodyHtml: detailsHtml,
+    ctaLabel: "Abrir Minha Agenda",
+    ctaUrl: `${SITE_URL}/dashboard/agenda`,
+    footnoteHtml: `
+      <p style="margin: 16px 0 0 0; font-family: ${FONT_SANS}; font-size: 12px; color: #9CA3AF; text-align: center;">
+        Você pode concluir, editar ou remarcar este atendimento diretamente pelo painel administrativo.
+      </p>
+    `,
+  });
+
+  const text = [
+    `Olá, ${barberName}!`,
+    ``,
+    `Novo agendamento recebido na Unidade Matriz:`,
+    `- Cliente: ${clientName}`,
+    `- WhatsApp: ${clientPhone || "Não informado"}`,
+    `- E-mail: ${clientEmail || "Não informado"}`,
+    `- Serviço: ${serviceName} (${formattedPrice})`,
+    `- Data e Horário: ${appointmentDate} às ${appointmentTime}`,
+    `- Pagamento: ${paymentMethod}`,
+    ``,
+    `Abrir agenda: ${SITE_URL}/dashboard/agenda`,
+  ].join("\n");
+
   try {
     const { data, error } = await resend.emails.send({
       from: DEFAULT_FROM,
       to: recipient,
-      subject: `🔔 Novo Agendamento: ${clientName} — ${appointmentDate} às ${appointmentTime}`,
-      html: `
-        <!DOCTYPE html>
-        <html lang="pt-BR">
-        <head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Novo Agendamento — Pedro Figueira Barbearia</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #050608; color: #FFFFFF; margin: 0; padding: 40px 16px; }
-            .container { max-width: 580px; margin: 0 auto; background: linear-gradient(180deg, #0A0D14 0%, #050608 100%); border: 1px solid rgba(223, 186, 115, 0.45); border-radius: 24px; padding: 40px 28px; box-shadow: 0 25px 70px rgba(0,0,0,0.95); }
-            .logo-text { font-family: Georgia, serif; font-size: 20px; color: #FFFFFF; letter-spacing: 4px; text-transform: uppercase; text-align: center; margin: 0 0 4px 0; font-weight: 700; }
-            .tagline { color: #DFBA73; font-size: 10px; text-transform: uppercase; letter-spacing: 3px; text-align: center; margin: 0 0 20px 0; font-family: monospace; }
-            .divider { height: 1px; background: linear-gradient(to right, transparent, rgba(223, 186, 115, 0.4), transparent); margin: 20px 0; }
-            .card-details { background: rgba(255,255,255,0.03); border: 1px solid rgba(223, 186, 115, 0.3); border-radius: 16px; padding: 20px; margin: 20px 0; }
-            .detail-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px; }
-            .detail-row:last-child { border-bottom: none; }
-            .detail-label { color: #9CA3AF; text-transform: uppercase; font-family: monospace; font-size: 11px; }
-            .detail-value { color: #FFFFFF; font-weight: 600; text-align: right; }
-            .btn-wrap { text-align: center; margin: 28px 0; }
-            .btn { display: inline-block; background: linear-gradient(135deg, #F5D799 0%, #DFBA73 50%, #B88B38 100%); color: #050608 !important; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: 2px; text-decoration: none; padding: 16px 36px; border-radius: 12px; font-family: monospace; }
-            .footer { text-align: center; color: #6B7280; font-size: 10px; margin-top: 24px; text-transform: uppercase; font-family: monospace; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <h1 class="logo-text">PEDRO FIGUEIRA BARBEARIA</h1>
-            <p class="tagline">Painel de Notificações • Unidade Matriz</p>
-            
-            <div class="divider"></div>
-
-            <h2 style="font-size: 19px; color: #FFFFFF; font-family: Georgia, serif; margin: 0 0 10px 0;">Olá, ${barberName}!</h2>
-            <p style="color: #D1D5DB; font-size: 14px; line-height: 1.6;">Um novo agendamento acabou de ser realizado no estúdio privativo:</p>
-
-            <div class="card-details">
-              <div class="detail-row">
-                <span class="detail-label">Cliente</span>
-                <span class="detail-value" style="color: #F5D799;">${clientName}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">WhatsApp</span>
-                <span class="detail-value">${clientPhone}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">E-mail</span>
-                <span class="detail-value">${clientEmail}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Ritual</span>
-                <span class="detail-value" style="color: #DFBA73;">${serviceName} (R$ ${servicePrice},00)</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Data</span>
-                <span class="detail-value">${appointmentDate}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Horário</span>
-                <span class="detail-value" style="color: #DFBA73;">${appointmentTime}</span>
-              </div>
-              <div class="detail-row">
-                <span class="detail-label">Pagamento</span>
-                <span class="detail-value">${paymentMethod}</span>
-              </div>
-            </div>
-
-            <div class="btn-wrap">
-              <a href="${SITE_URL}/dashboard/agenda" class="btn" target="_blank">Abrir Minha Agenda no Painel</a>
-            </div>
-          </div>
-
-          <div class="footer">
-            &copy; ${new Date().getFullYear()} Pedro Figueira Barbearia • Unidade Matriz
-          </div>
-        </body>
-        </html>
-      `,
+      subject: `Novo Agendamento: ${clientName} · ${appointmentDate} às ${appointmentTime}`,
+      html,
+      text,
     });
 
     if (error) {
@@ -310,73 +469,58 @@ export async function sendPasswordResetEmail({
     return { success: true, simulated: true, message: "Envio simulado com sucesso." };
   }
 
+  const linkFallbackHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #10141C; border: 1px solid #2A2418; border-radius: 14px; margin: 22px 0 6px 0;">
+      <tr>
+        <td style="padding: 16px 20px;">
+          <p style="margin: 0 0 8px 0; font-family: ${FONT_SANS}; font-size: 12px; font-weight: 600; color: #D1D5DB;">
+            Caso o botão não abra automaticamente, copie e cole este link no navegador:
+          </p>
+          <p style="margin: 0; font-family: ${FONT_SANS}; font-size: 12px; color: #F3D38C; word-break: break-all; line-height: 1.5;">
+            <a href="${escapeHtml(resetUrl)}" target="_blank" style="color: #F3D38C; text-decoration: underline;">${escapeHtml(resetUrl)}</a>
+          </p>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = buildEmailLayout({
+    documentTitle: "Redefinição de Senha — Pedro Figueira Barbearia",
+    preheader: "Recebemos uma solicitação para criar uma nova senha de acesso à sua conta na Pedro Figueira Barbearia.",
+    eyebrow: "Segurança da Conta · Acesso Exclusivo",
+    badgeText: "Solicitação de Nova Senha",
+    badgeTone: "gold",
+    headline: `Olá, ${name}!`,
+    introHtml: `Recebemos um pedido para redefinir a senha da sua conta na <strong style="color: #FFFFFF;">Pedro Figueira Barbearia</strong>. Clique no botão abaixo para cadastrar uma nova senha com segurança.`,
+    bodyHtml: linkFallbackHtml,
+    ctaLabel: "Redefinir Minha Senha",
+    ctaUrl: resetUrl,
+    footnoteHtml: `
+      <p style="margin: 20px 0 0 0; font-family: ${FONT_SANS}; font-size: 12px; color: #9CA3AF; text-align: center; line-height: 1.7;">
+        Este link pessoal expira automaticamente em <strong style="color: #E5E7EB;">1 hora</strong> e pode ser usado apenas uma vez.<br>
+        Se você não solicitou esta alteração, basta ignorar esta mensagem — sua senha atual continua protegida.
+      </p>
+    `,
+  });
+
+  const text = [
+    `Olá, ${name}!`,
+    ``,
+    `Recebemos uma solicitação para redefinir sua senha de acesso na Pedro Figueira Barbearia.`,
+    `Para criar uma nova senha, acesse o link abaixo (válido por 1 hora e de uso único):`,
+    ``,
+    resetUrl,
+    ``,
+    `Se você não solicitou esta alteração, pode ignorar este e-mail com segurança.`,
+  ].join("\n");
+
   try {
     const { data, error } = await resend.emails.send({
       from: DEFAULT_FROM,
       to,
-      subject: "Pedro Figueira Barbearia — Redefinição de Senha",
-      html: `
-        <!DOCTYPE html>
-        <html lang="pt-BR">
-        <head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Redefinição de Senha — Pedro Figueira Barbearia</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #050608; color: #FFFFFF; margin: 0; padding: 40px 16px; }
-            .container { max-width: 560px; margin: 0 auto; background: linear-gradient(180deg, #0A0D14 0%, #050608 100%); border: 1px solid rgba(223, 186, 115, 0.4); border-radius: 24px; padding: 44px 32px; box-shadow: 0 25px 60px rgba(0,0,0,0.9); }
-            .emblem { text-align: center; margin-bottom: 24px; }
-            .diamond { display: inline-block; width: 48px; height: 48px; border: 2px solid #DFBA73; transform: rotate(45deg); line-height: 48px; text-align: center; }
-            .diamond-text { display: inline-block; transform: rotate(-45deg); color: #DFBA73; font-size: 22px; font-weight: bold; font-family: serif; }
-            .logo-text { font-family: Georgia, serif; font-size: 24px; color: #FFFFFF; letter-spacing: 4px; text-transform: uppercase; text-align: center; margin: 16px 0 4px 0; font-weight: 700; }
-            .tagline { color: #DFBA73; font-size: 11px; text-transform: uppercase; letter-spacing: 3px; text-align: center; margin: 0 0 28px 0; font-weight: 600; font-family: monospace; }
-            .divider { height: 1px; background: linear-gradient(to right, transparent, rgba(223, 186, 115, 0.4), transparent); margin: 24px 0; }
-            h2 { font-size: 19px; font-weight: 600; color: #FFFFFF; margin-top: 0; font-family: Georgia, serif; }
-            p { color: #D1D5DB; font-size: 14px; line-height: 1.7; margin: 16px 0; }
-            .btn-wrap { text-align: center; margin: 32px 0; }
-            .btn { display: inline-block; background: linear-gradient(135deg, #F5D799 0%, #DFBA73 50%, #B88B38 100%); color: #050608 !important; font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 2px; text-decoration: none; padding: 18px 40px; border-radius: 12px; box-shadow: 0 8px 25px rgba(223, 186, 115, 0.35); font-family: monospace; }
-            .link-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(223, 186, 115, 0.2); padding: 14px; border-radius: 10px; font-size: 11px; color: #DFBA73; word-break: break-all; margin-top: 12px; font-family: monospace; }
-            .security-note { font-size: 11px; color: #9CA3AF; margin-top: 24px; line-height: 1.6; }
-            .footer { text-align: center; color: #6B7280; font-size: 11px; margin-top: 36px; letter-spacing: 1.5px; text-transform: uppercase; font-family: monospace; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="emblem">
-              <div class="diamond">
-                <span class="diamond-text">P</span>
-              </div>
-              <h1 class="logo-text">PEDRO FIGUEIRA BARBEARIA</h1>
-              <p class="tagline">Unidade Matriz • Campos Elíseos · Cuiabá - MT</p>
-            </div>
-            
-            <div class="divider"></div>
-
-            <h2>Olá, ${name}!</h2>
-            <p>Recebemos uma solicitação para redefinir a senha da sua conta no sistema da <strong>Pedro Figueira Barbearia</strong>.</p>
-            <p>Para criar uma nova senha com total segurança, clique no botão dourado abaixo:</p>
-
-            <div class="btn-wrap">
-              <a href="${resetUrl}" class="btn" target="_blank">Redefinir Minha Senha</a>
-            </div>
-
-            <p style="font-size: 12px; color: #9CA3AF;">Se o botão acima não funcionar, copie e cole o link seguro diretamente no seu navegador:</p>
-            <div class="link-box">${resetUrl}</div>
-
-            <div class="divider"></div>
-
-            <p class="security-note">
-              * Este link de segurança expira automaticamente em 1 hora.<br>
-              * Se você não solicitou esta redefinição, fique tranquilo: nenhuma alteração foi realizada e sua conta permanece totalmente protegida.
-            </p>
-          </div>
-
-          <div class="footer">
-            &copy; ${new Date().getFullYear()} Pedro Figueira Barbearia • Av. General Mello, 2602 · Campos Elíseos, Cuiabá - MT
-          </div>
-        </body>
-        </html>
-      `,
+      subject: "Redefinição de Senha · Pedro Figueira Barbearia",
+      html,
+      text,
     });
 
     if (error) {
