@@ -30,7 +30,7 @@ const MATRIZ_SERVICES = [
 ];
 
 const MATRIZ_BARBERS = [
-  { id: "barbeiro-pedro", name: "Pedro Figueira", email: "pedro_apcf@hotmail.com", phone: null, role: "ADMIN", commissionRate: 1.0 },
+  { id: "barbeiro-pedro", name: "Pedro Figueira", email: "pedrofigueirabarbearia@gmail.com", phone: null, role: "ADMIN", commissionRate: 1.0 },
   { id: "barbeiro-eric", name: "Eric Caio", email: "ericdbx13@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },
   { id: "barbeiro-lucas", name: "Lucas", email: "lucasmimosiano@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },
   { id: "barbeiro-tierry", name: "Tierry", email: "lucastierry088@gmail.com", phone: null, role: "BARBER", commissionRate: 0.48 },

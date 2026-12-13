@@ -33,7 +33,7 @@ export const BARBERS: BarberData[] = [
   {
     id: "barbeiro-pedro",
     name: "Pedro Figueira",
-    email: "pedro_apcf@hotmail.com",
+    email: "pedrofigueirabarbearia@gmail.com",
     phone: "5565992378251",
     phoneDisplay: "(65) 99237-8251",
     role: "ADMIN",
@@ -48,7 +48,6 @@ export const BARBERS: BarberData[] = [
       "pedro figueira",
       "figueira",
       "pedro campos",
-      "pedrofigueirabarbearia@gmail.com",
       "admin",
       "65992378251",
       "992378251",

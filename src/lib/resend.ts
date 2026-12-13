@@ -4,8 +4,9 @@ const resendApiKey = process.env.RESEND_API_KEY;
 
 export const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://pedro-figueira-barbearia.vercel.app";
-const DEFAULT_FROM = process.env.RESEND_FROM || "Pedro Figueira Barbearia <onboarding@resend.dev>";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://pedrofigueirabarbearia.com.br";
+const DEFAULT_FROM =
+  process.env.RESEND_FROM || "Pedro Figueira Barbearia <nao-responda@pedrofigueirabarbearia.com.br>";
 
 /**
  * 1. Confirmação de Agendamento Enviada para o Cliente VIP
@@ -193,7 +194,7 @@ export async function sendNewBookingNotificationToBarber({
   appointmentTime: string;
   paymentMethod: string;
 }) {
-  const recipient = to || barberEmail || "pedro_apcf@hotmail.com";
+  const recipient = to || barberEmail || "pedrofigueirabarbearia@gmail.com";
   if (!resend) {
     console.warn("⚠️ RESEND_API_KEY não configurada. Simulação de notificação para barbeiro:", recipient);
     return { success: true, simulated: true };

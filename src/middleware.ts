@@ -111,7 +111,6 @@ export async function middleware(request: NextRequest) {
     "barbeiro-gustavo",
   ]);
   const VALID_BARBER_EMAILS = new Set([
-    "pedro_apcf@hotmail.com",
     "pedrofigueirabarbearia@gmail.com",
     "ericdbx13@gmail.com",
     "lucasmimosiano@gmail.com",

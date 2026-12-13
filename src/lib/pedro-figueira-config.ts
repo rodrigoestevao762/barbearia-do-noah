@@ -28,7 +28,7 @@ export const BRAND_CONFIG = {
   instagramUrl: "https://www.instagram.com/pedrofigueirabarbearia/",
   googleSearchUrl: "https://www.google.com/search?q=Pedro+Figueira+Barbearia+Cuiaba",
   appBarberPrimaryUrl: "https://sites.appbarber.com.br/pedrofigueiraba-1zpn",
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://pedro-figueira-barbearia.vercel.app",
+  siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://pedrofigueirabarbearia.com.br",
 };
 
 export const UNITS: UnitInfo[] = [

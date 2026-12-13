@@ -313,7 +313,7 @@ export async function POST(req: Request) {
       }
 
       // 5.2 Envia alerta imediato de novo agendamento para o Barbeiro escolhido / Gestor
-      const barberEmail = assignedBarber.email || "pedro_apcf@hotmail.com";
+      const barberEmail = assignedBarber.email || "pedrofigueirabarbearia@gmail.com";
       sendNewBookingNotificationToBarber({
         barberEmail,
         barberName: assignedBarber.name,

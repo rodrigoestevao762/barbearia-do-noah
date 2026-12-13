@@ -70,22 +70,35 @@ export const authOptions: NextAuthOptions = {
         });
 
         if (matchedBarber) {
-          const customPwd = (global as any).__pf_custom_passwords?.[matchedBarber.email.toLowerCase()];
-          const isStandardPassword =
-            pwd === "123" ||
-            pwd === "123456" ||
-            pwd === "admin123" ||
-            pwd === "barbeiro123" ||
-            pwd === "Pedro#2026";
+          let dbPasswordHash: string | null = null;
+          try {
+            const dbBarber = await prisma.user.findFirst({
+              where: {
+                OR: [
+                  { id: matchedBarber.id },
+                  { email: { equals: matchedBarber.email, mode: "insensitive" } },
+                ],
+              },
+              select: { password: true },
+            });
+            dbPasswordHash = dbBarber?.password || null;
+          } catch {
+            dbPasswordHash = null;
+          }
 
           let isMatch = false;
-          if (customPwd) {
-            isMatch = customPwd === pwd || isStandardPassword;
+          if (dbPasswordHash) {
+            isMatch = await bcrypt.compare(pwd, dbPasswordHash);
           } else {
-            try {
-              isMatch = isStandardPassword || bcrypt.compareSync(pwd, matchedBarber.passwordHash);
-            } catch (_) {
-              isMatch = isStandardPassword;
+            const customPwd = (global as any).__pf_custom_passwords?.[matchedBarber.email.toLowerCase()];
+            if (customPwd) {
+              isMatch = customPwd === pwd;
+            } else {
+              try {
+                isMatch = pwd === "123" || bcrypt.compareSync(pwd, matchedBarber.passwordHash);
+              } catch {
+                isMatch = pwd === "123";
+              }
             }
           }
 
@@ -99,6 +112,7 @@ export const authOptions: NextAuthOptions = {
               barberId: matchedBarber.barberId,
             } as any;
           }
+          return null;
         }
 
         // 2. Validação no Store Resiliente (Clientes e Usuários)

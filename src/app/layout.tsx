@@ -15,7 +15,8 @@ const playfair = Playfair_Display({
   subsets: ["latin"],
 });
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://pedro-figueira-barbearia.vercel.app";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://pedrofigueirabarbearia.com.br";
+const GOOGLE_SITE_VERIFICATION = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -88,36 +89,78 @@ export const metadata: Metadata = {
   alternates: {
     canonical: SITE_URL,
   },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  ...(GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: GOOGLE_SITE_VERIFICATION } }
+    : {}),
 };
+
+const SHARED_OPENING_HOURS = [
+  {
+    "@type": "OpeningHoursSpecification",
+    "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+    "opens": "08:00",
+    "closes": "19:00",
+  },
+  {
+    "@type": "OpeningHoursSpecification",
+    "dayOfWeek": "Saturday",
+    "opens": "08:00",
+    "closes": "18:30",
+  },
+];
 
 const jsonLd = {
   "@context": "https://schema.org",
-  "@type": "BarberShop",
-  "name": "Pedro Figueira Barbearia",
-  "image": `${SITE_URL}/brand/pedro-figueira-square-512.png`,
-  "@id": SITE_URL,
-  "url": SITE_URL,
-  "telephone": "+55-65-99237-8251",
-  "priceRange": "$$",
-  "address": {
-    "@type": "PostalAddress",
-    "streetAddress": "Av. General Mello, 2602 - Campos Elíseos",
-    "addressLocality": "Cuiabá",
-    "addressRegion": "MT",
-    "addressCountry": "BR",
-  },
-  "openingHoursSpecification": [
+  "@graph": [
     {
-      "@type": "OpeningHoursSpecification",
-      "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-      "opens": "08:00",
-      "closes": "19:00",
+      "@type": "BarberShop",
+      "@id": `${SITE_URL}#matriz`,
+      "name": "Pedro Figueira Barbearia — Unidade Matriz (Campos Elíseos)",
+      "image": `${SITE_URL}/brand/pedro-figueira-square-512.png`,
+      "url": SITE_URL,
+      "telephone": "+55-65-99237-8251",
+      "priceRange": "$$",
+      "sameAs": [
+        "https://www.instagram.com/pedrofigueirabarbearia/",
+        "https://sites.appbarber.com.br/pedrofigueiraba-1zpn",
+      ],
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Av. General Mello, 2602 - Campos Elíseos",
+        "addressLocality": "Cuiabá",
+        "addressRegion": "MT",
+        "addressCountry": "BR",
+      },
+      "openingHoursSpecification": SHARED_OPENING_HOURS,
     },
     {
-      "@type": "OpeningHoursSpecification",
-      "dayOfWeek": "Saturday",
-      "opens": "08:00",
-      "closes": "18:30",
+      "@type": "BarberShop",
+      "@id": `${SITE_URL}#pico-do-amor`,
+      "name": "Pedro Figueira Barbearia — Unidade Pico do Amor",
+      "image": `${SITE_URL}/brand/pedro-figueira-square-512.png`,
+      "url": SITE_URL,
+      "telephone": "+55-65-99944-8021",
+      "priceRange": "$$",
+      "sameAs": ["https://www.instagram.com/pedrofigueirabarbearia/"],
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Av. General Melo, 1527 - Pico do Amor",
+        "addressLocality": "Cuiabá",
+        "addressRegion": "MT",
+        "addressCountry": "BR",
+      },
+      "openingHoursSpecification": SHARED_OPENING_HOURS,
     },
   ],
 };

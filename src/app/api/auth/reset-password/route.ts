@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { verifyPasswordResetToken } from "@/lib/reset-token";
+import { BARBERS } from "@/lib/barbers";
 
 declare global {
-  var __pf_reset_tokens: Record<string, { email: string; expiresAt: number }> | undefined;
   var __pf_custom_passwords: Record<string, string> | undefined;
 }
 
@@ -22,50 +23,49 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!global.__pf_reset_tokens) {
-      global.__pf_reset_tokens = {};
+    const verified = verifyPasswordResetToken(token);
+    if (!verified.valid) {
+      return NextResponse.json({ error: verified.error }, { status: 400 });
     }
 
-    const tokenData = global.__pf_reset_tokens[token];
+    const userEmail = verified.email;
+    const matchedBarber = BARBERS.find((b) => b.email.toLowerCase() === userEmail);
 
-    if (!tokenData) {
-      return NextResponse.json(
-        { error: "Token inválido ou expirado. Por favor, solicite um novo link de recuperação." },
-        { status: 400 }
-      );
-    }
-
-    if (Date.now() > tokenData.expiresAt) {
-      if (global.__pf_reset_tokens) {
-        delete global.__pf_reset_tokens[token];
-      }
-      return NextResponse.json(
-        { error: "Este link expirou. Por favor, solicite um novo link de recuperação." },
-        { status: 400 }
-      );
-    }
-
-    const userEmail = tokenData.email;
-
-    // 1. Armazena nova senha em memória para login imediato
-    if (global.__pf_custom_passwords) {
-      global.__pf_custom_passwords[userEmail] = newPassword;
-    }
-
-    // 2. Tenta atualizar no banco de dados se disponível
+    // Verifica uso único comparando iat do token com última atualização do usuário no banco
     try {
+      const existingUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: { equals: userEmail, mode: "insensitive" } },
+            ...(matchedBarber ? [{ id: matchedBarber.id }] : []),
+          ],
+        },
+        select: { id: true, updatedAt: true },
+      });
+
+      if (existingUser && existingUser.updatedAt.getTime() > verified.iat + 2000) {
+        return NextResponse.json(
+          { error: "Este link já foi utilizado ou expirou. Solicite um novo link de recuperação." },
+          { status: 400 }
+        );
+      }
+
       const hashedPassword = await bcrypt.hash(newPassword, 10);
       await prisma.user.updateMany({
-        where: { email: userEmail },
+        where: {
+          OR: [
+            { email: { equals: userEmail, mode: "insensitive" } },
+            ...(matchedBarber ? [{ id: matchedBarber.id }] : []),
+          ],
+        },
         data: { password: hashedPassword },
       });
     } catch (dbErr) {
-      console.warn("DB indisponível, senha atualizada em memória:", dbErr);
+      console.warn("DB indisponível ao redefinir senha, mantendo fallback em memória:", dbErr);
     }
 
-    // Remove token usado
-    if (global.__pf_reset_tokens) {
-      delete global.__pf_reset_tokens[token];
+    if (global.__pf_custom_passwords) {
+      global.__pf_custom_passwords[userEmail] = newPassword;
     }
 
     return NextResponse.json({
