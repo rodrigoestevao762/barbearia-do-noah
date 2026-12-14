@@ -128,7 +128,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Se sessão antiga/revogada (ex: Noah/Adrian) ou cookie inválido em rota protegida -> limpa cookie e manda para /login
+  // Se sessão legada/revogada ou cookie inválido em rota protegida -> limpa cookie e manda para /login
   if (isRevokedSession || (!token && hasSessionCookie && (isDashboardRoute || isClientRoute))) {
     const res = isLoginRoute
       ? NextResponse.next()
