@@ -13,6 +13,7 @@ export interface StoredAppointment {
   barber: { id: string; name: string; phone?: string; role?: string };
   service: { id: string; name: string; price: number; duration: number };
   user: { id: string; name: string; phone?: string; email?: string };
+  isWalkIn?: boolean;
   durationSpent?: number;
   paymentMethod?: string;
   createdAt?: string;
@@ -131,6 +132,7 @@ export function addStoredAppointment(aptData: Partial<StoredAppointment>): Store
       email: "balcao@sistema.local",
     },
     paymentMethod: aptData.paymentMethod || "PIX",
+    isWalkIn: Boolean(aptData.isWalkIn || aptData.user?.id === "balcao-sistema"),
     durationSpent: aptData.durationSpent,
     createdAt: aptData.createdAt || new Date().toISOString(),
   };

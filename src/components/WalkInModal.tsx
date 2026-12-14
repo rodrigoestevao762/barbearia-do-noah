@@ -12,7 +12,7 @@ import {
 } from "@/lib/barbers";
 import { OFFICIAL_SERVICES } from "@/lib/services";
 import { getDisplayTime } from "@/lib/timezone";
-import { getOperatingHoursForDate } from "@/lib/scheduling";
+import { getOperatingHoursForDate, WEEKDAY_HOURS } from "@/lib/scheduling";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 
 interface WalkInModalProps {
@@ -46,18 +46,17 @@ export default function WalkInModal({
   );
   const [walkInClientName, setWalkInClientName] = useState<string>("Cliente Balcão");
   const [walkInClientPhone, setWalkInClientPhone] = useState<string>("");
-  const [walkInDate, setWalkInDate] = useState<string>(() =>
-    defaultDate < todayBrazilStr ? todayBrazilStr : defaultDate
-  );
+  const [walkInDate, setWalkInDate] = useState<string>(() => defaultDate || todayBrazilStr);
   const [walkInTime, setWalkInTime] = useState<string>("");
   const [walkInStatus, setWalkInStatus] = useState<"COMPLETED" | "CONFIRMED">("COMPLETED");
   const [paymentMethod, setPaymentMethod] = useState<string>("PIX");
   const [walkInBookedSlots, setWalkInBookedSlots] = useState<string[]>([]);
-  const [walkInAvailableSlots, setWalkInAvailableSlots] = useState<string[]>([]);
-  const [walkInClosedReason, setWalkInClosedReason] = useState<string | null>(null);
   const [walkInError, setWalkInError] = useState<string | null>(null);
   const [isLoadingWalkInSlots, setIsLoadingWalkInSlots] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const operatingSlots = getOperatingHoursForDate(walkInDate);
+  const daySlots = operatingSlots.length > 0 ? operatingSlots : WEEKDAY_HOURS;
 
   useEffect(() => {
     if (!isAdmin && currentBarberId) {
@@ -68,48 +67,43 @@ export default function WalkInModal({
   useEffect(() => {
     if (!isOpen) return;
     setWalkInError(null);
-    setWalkInDate(defaultDate < todayBrazilStr ? todayBrazilStr : defaultDate);
+    setWalkInDate(defaultDate || todayBrazilStr);
   }, [isOpen, defaultDate, todayBrazilStr]);
 
   useEffect(() => {
     if (!isOpen || !walkInDate) return;
     setIsLoadingWalkInSlots(true);
     setWalkInError(null);
-    Promise.all([
-      fetch(
-        `/api/appointments/available?date=${walkInDate}&barberId=${walkInBarberId}&serviceId=${selectedServiceId}&t=${Date.now()}`,
-        { cache: "no-store" }
-      ).then((r) => r.json()),
-      fetch(`/api/dashboard?date=${walkInDate}&barberId=${walkInBarberId}&t=${Date.now()}`, {
-        cache: "no-store",
-      }).then((r) => r.json()),
-    ])
-      .then(([availData, dashData]) => {
-        const freeSlots: string[] = Array.isArray(availData?.availableTimes)
-          ? availData.availableTimes
-          : [];
+
+    const slotsForDay = getOperatingHoursForDate(walkInDate);
+    const selectableSlots = slotsForDay.length > 0 ? slotsForDay : WEEKDAY_HOURS;
+    const defaultSlot =
+      walkInDate === todayBrazilStr
+        ? selectableSlots.find((s) => s > nowBrazilTimeStr) || selectableSlots[selectableSlots.length - 1] || "09:00"
+        : selectableSlots[0] || "09:00";
+
+    setWalkInTime((prev) => (prev && selectableSlots.includes(prev) ? prev : defaultSlot));
+
+    fetch(`/api/dashboard?date=${walkInDate}&barberId=${walkInBarberId}&t=${Date.now()}`, {
+      cache: "no-store",
+    })
+      .then((r) => r.json())
+      .then((dashData) => {
         const apts: any[] = dashData?.appointments || [];
         const occupied = apts
           .filter((a) => a.status !== "CANCELLED")
           .map((a) => getDisplayTime(a.date));
-
         setWalkInBookedSlots(occupied);
-        setWalkInAvailableSlots(freeSlots);
-        setWalkInClosedReason(
-          availData?.isClosed ? availData.reason || "Agenda fechada nesta data." : null
-        );
-        setWalkInTime((prev) => (freeSlots.includes(prev) ? prev : freeSlots[0] || ""));
       })
       .catch(() => {
         setWalkInBookedSlots([]);
-        setWalkInAvailableSlots([]);
       })
       .finally(() => setIsLoadingWalkInSlots(false));
-  }, [isOpen, walkInDate, walkInBarberId, selectedServiceId]);
+  }, [isOpen, walkInDate, walkInBarberId, todayBrazilStr, nowBrazilTimeStr]);
 
   const submitWalkIn = async () => {
-    if (!walkInTime || !walkInAvailableSlots.includes(walkInTime)) {
-      setWalkInError("Selecione um horário disponível e futuro na agenda.");
+    if (!walkInTime) {
+      setWalkInError("Selecione o horário do atendimento.");
       return;
     }
     setIsSubmitting(true);
@@ -142,7 +136,7 @@ export default function WalkInModal({
         const attendantName = getBarberById(walkInBarberId).name;
         const dateBr = targetDate.split("-").reverse().join("/");
         onSuccess(
-          `Cliente Balcão (${chosenService.name}) registrado para ${attendantName} em ${dateBr} às ${targetTime}. Horário bloqueado na agenda!`
+          `Cliente Balcão (${chosenService.name}) registrado para ${attendantName} em ${dateBr} às ${targetTime} (sem travar a agenda!).`
         );
       } else {
         setWalkInError(data.error || "Não foi possível registrar neste horário.");
@@ -154,7 +148,6 @@ export default function WalkInModal({
     }
   };
 
-  const daySlots = getOperatingHoursForDate(walkInDate);
   const currentAttendant = getBarberById(walkInBarberId);
   const isEmployeeSelected = !isOwnerBarberId(walkInBarberId);
 
@@ -178,7 +171,7 @@ export default function WalkInModal({
 
             <h3 className="text-xl font-serif text-white mb-1">Registrar Cliente Balcão</h3>
             <p className="text-xs text-gray-400 mb-5">
-              Escolha o horário na agenda da Unidade Matriz para indisponibilizá-lo automaticamente.
+              Selecione o horário do atendimento — este lançamento entra no caixa e <strong className="text-emerald-300 font-medium">não trava a sua agenda online</strong>.
             </p>
 
             <div className="space-y-4">
@@ -212,7 +205,6 @@ export default function WalkInModal({
                   </label>
                   <input
                     type="date"
-                    min={todayBrazilStr}
                     value={walkInDate}
                     onChange={(e) => setWalkInDate(e.target.value)}
                     className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs font-mono outline-none focus:border-[#DFBA73] [&::-webkit-calendar-picker-indicator]:invert"
@@ -236,59 +228,40 @@ export default function WalkInModal({
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-[11px] font-mono uppercase text-gray-400">
-                    Horário Disponível na Agenda
+                    Horário do Atendimento (Sem Trava)
                   </label>
                   <span className="text-[10px] font-mono text-[#DFBA73]">
                     {isLoadingWalkInSlots
-                      ? "Verificando..."
+                      ? "Carregando..."
                       : walkInTime
                       ? `Selecionado: ${walkInTime}`
-                      : "Sem vagas livres"}
+                      : "Selecione um horário"}
                   </span>
                 </div>
 
-                {walkInClosedReason ? (
-                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-300 text-xs font-mono">
-                    {walkInClosedReason}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-44 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2.5">
-                    {daySlots.map((slot) => {
-                      const isOccupied = walkInBookedSlots.includes(slot);
-                      const isPast =
-                        walkInDate < todayBrazilStr ||
-                        (walkInDate === todayBrazilStr && slot <= nowBrazilTimeStr);
-                      const isAvailable =
-                        walkInAvailableSlots.includes(slot) && !isOccupied && !isPast;
-                      const isSelected = walkInTime === slot && isAvailable;
-                      return (
-                        <button
-                          key={slot}
-                          type="button"
-                          disabled={!isAvailable}
-                          onClick={() => setWalkInTime(slot)}
-                          className={`py-2 px-1 rounded-xl text-[11px] font-mono font-bold transition-all border relative ${
-                            isSelected
-                              ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black border-[#DFBA73] shadow-md cursor-pointer"
-                              : isOccupied
-                              ? "bg-red-500/10 border-red-500/20 text-red-300/40 line-through cursor-not-allowed"
-                              : !isAvailable
-                              ? "bg-white/[0.01] border-white/5 text-gray-600 line-through cursor-not-allowed"
-                              : "bg-white/[0.03] border-white/10 text-gray-200 hover:border-[#DFBA73]/60 cursor-pointer"
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {!isLoadingWalkInSlots && !walkInClosedReason && walkInAvailableSlots.length === 0 && (
-                  <p className="text-[11px] text-amber-300 font-mono mt-1.5">
-                    Nenhum horário disponível restante para esta data/profissional. Selecione outro dia ou barbeiro.
-                  </p>
-                )}
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-44 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2.5">
+                  {daySlots.map((slot) => {
+                    const hasRecord = walkInBookedSlots.includes(slot);
+                    const isSelected = walkInTime === slot;
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => setWalkInTime(slot)}
+                        title={hasRecord ? "Já existe atendimento neste horário (liberado para lançar)" : "Selecionar horário"}
+                        className={`py-2 px-1 rounded-xl text-[11px] font-mono font-bold transition-all border relative cursor-pointer ${
+                          isSelected
+                            ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black border-[#DFBA73] shadow-md"
+                            : hasRecord
+                            ? "bg-amber-500/10 border-amber-500/30 text-amber-200 hover:border-[#DFBA73]"
+                            : "bg-white/[0.03] border-white/10 text-gray-200 hover:border-[#DFBA73]/60"
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    );
+                  })}
+                </div>
 
                 {walkInError && <p className="text-[11px] text-red-400 font-mono mt-1.5">{walkInError}</p>}
               </div>
@@ -361,16 +334,16 @@ export default function WalkInModal({
               <div className="pt-2">
                 <button
                   onClick={submitWalkIn}
-                  disabled={isSubmitting || !walkInTime || !walkInAvailableSlots.includes(walkInTime)}
+                  disabled={isSubmitting || !walkInTime}
                   className="w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase font-mono tracking-wider text-xs py-3.5 rounded-xl transition-all shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isSubmitting
-                    ? "Salvando & Bloqueando Horário..."
+                    ? "Registrando no Caixa..."
                     : !walkInTime
-                    ? "Sem horário disponível"
+                    ? "Selecione um horário"
                     : walkInStatus === "COMPLETED"
                     ? `Confirmar (${walkInTime}) & Lançar no Caixa`
-                    : `Confirmar & Bloquear Horário (${walkInTime})`}
+                    : `Confirmar (${walkInTime}) sem Travar Agenda`}
                 </button>
               </div>
             </div>

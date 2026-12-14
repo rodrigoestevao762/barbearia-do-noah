@@ -85,11 +85,11 @@ export async function POST(req: Request) {
       );
     }
 
-    // Valida conflito com outros agendamentos do mesmo barbeiro na nova data
+    // Valida conflito com outros agendamentos online do mesmo barbeiro na nova data (balcão não trava a agenda)
     const dayStart = new Date(`${requestedDate}T00:00:00-03:00`);
     const dayEnd = new Date(`${requestedDate}T23:59:59-03:00`);
     const memDayApts = getAppointmentsForDate(requestedDate, targetBarberId).filter(
-      (a) => a.id !== id && a.status !== "CANCELLED"
+      (a) => a.id !== id && a.status !== "CANCELLED" && !a.isWalkIn && a.user?.id !== "balcao-sistema"
     );
     const busyIntervals: BusyInterval[] = memDayApts.map((a) =>
       toBusyInterval(formatAptTimeToHHMM(a.date), a.service?.duration)
@@ -101,18 +101,21 @@ export async function POST(req: Request) {
           date: { gte: dayStart, lte: dayEnd },
           status: { notIn: ["CANCELLED"] },
           id: { not: id },
+          userId: { not: "balcao-sistema" },
           OR: [
             { barberId: targetBarberId },
             ...(targetBarberId === OWNER_BARBER_ID ? [{ barberId: null }] : []),
           ],
         },
-        include: { service: true },
+        include: { service: true, user: { select: { role: true } } },
       });
-      (dbDayApts || []).forEach((a) => {
-        if (!seenIds.has(a.id)) {
-          busyIntervals.push(toBusyInterval(formatAptTimeToHHMM(a.date), a.service?.duration));
-        }
-      });
+      (dbDayApts || [])
+        .filter((a) => a.user?.role !== "WALKIN")
+        .forEach((a) => {
+          if (!seenIds.has(a.id)) {
+            busyIntervals.push(toBusyInterval(formatAptTimeToHHMM(a.date), a.service?.duration));
+          }
+        });
     } catch (_) {}
 
     if (hasIntervalConflict(requestedTime, aptDuration, busyIntervals)) {

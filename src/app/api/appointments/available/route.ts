@@ -110,31 +110,40 @@ export async function GET(req: Request) {
     const endOfDay = new Date(`${cleanDateStr}T23:59:59-03:00`);
 
     try {
-      // 6. Busca agendamentos ocupados no banco de dados para este profissional específico (com duração para bloqueio de sobreposição)
+      // 6. Busca agendamentos online ocupados no banco de dados para este profissional (atendimentos de balcão não travam a agenda)
       const bookedAppointments = await prisma.appointment.findMany({
         where: {
           date: { gte: startOfDay, lte: endOfDay },
           status: { notIn: ["CANCELLED"] },
+          userId: { not: "balcao-sistema" },
           OR: [
             { barberId },
             ...(barberId === OWNER_BARBER_ID ? [{ barberId: null }] : []),
           ],
         },
-        include: { service: true },
+        include: { service: true, user: { select: { role: true } } },
       });
 
       const busyIntervals: BusyInterval[] = [...lunchBusyIntervals];
       const seenAptIds = new Set<string>();
 
-      (bookedAppointments || []).forEach((apt) => {
-        seenAptIds.add(apt.id);
-        busyIntervals.push(toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration));
-      });
+      (bookedAppointments || [])
+        .filter((apt) => apt.user?.role !== "WALKIN")
+        .forEach((apt) => {
+          seenAptIds.add(apt.id);
+          busyIntervals.push(toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration));
+        });
 
-      // Também verifica no store em memória para contingência
+      // Também verifica no store em memória para contingência (ignorando atendimentos de balcão)
       const storedApts = getAppointmentsForDate(cleanDateStr, barberId);
       storedApts
-        .filter((apt) => apt.status !== "CANCELLED" && !seenAptIds.has(apt.id))
+        .filter(
+          (apt) =>
+            apt.status !== "CANCELLED" &&
+            !apt.isWalkIn &&
+            apt.user?.id !== "balcao-sistema" &&
+            !seenAptIds.has(apt.id)
+        )
         .forEach((apt) => {
           busyIntervals.push(toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration));
         });
@@ -157,7 +166,12 @@ export async function GET(req: Request) {
       const busyIntervals: BusyInterval[] = [
         ...lunchBusyIntervals,
         ...storedApts
-          .filter((apt) => apt.status !== "CANCELLED")
+          .filter(
+            (apt) =>
+              apt.status !== "CANCELLED" &&
+              !apt.isWalkIn &&
+              apt.user?.id !== "balcao-sistema"
+          )
           .map((apt) => toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration)),
       ];
 

@@ -26,6 +26,7 @@ import { BARBERS, BarberData, OWNER_BARBER_ID, getBarberById, isOwnerBarberId, c
 import { OFFICIAL_SERVICES, ServiceItem } from "@/lib/services";
 import { getDisplayTime } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";
+import { getOperatingHoursForDate, WEEKDAY_HOURS } from "@/lib/scheduling";
 import { ExtraServiceModal } from "@/components/ExtraServiceModal";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 
@@ -108,20 +109,26 @@ export default function AgendaPage() {
   // Modal Serviço Extra
   const [extraServiceApt, setExtraServiceApt] = useState<any | null>(null);
 
-  // Carrega horários disponíveis (bloqueia passados e ocupados) para o modal Novo Agendamento
+  // Carrega todos os horários da data para o modal de Balcão/Manual (sem travar nem ocultar horários)
   useEffect(() => {
     if (!isModalOpen || !selectedDate) return;
-    setIsLoadingModalTimes(true);
-    fetch(`/api/appointments/available?date=${selectedDate}&barberId=${newBarberId || OWNER_BARBER_ID}&serviceId=${encodeURIComponent(newServiceId || "")}&t=${Date.now()}`, { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        const times: string[] = Array.isArray(data?.availableTimes) ? data.availableTimes : [];
-        setModalAvailableTimes(times);
-        setNewTime((prev) => (times.includes(prev) ? prev : times[0] || ""));
-      })
-      .catch(() => setModalAvailableTimes([]))
-      .finally(() => setIsLoadingModalTimes(false));
-  }, [isModalOpen, selectedDate, newBarberId, newServiceId]);
+    setIsLoadingModalTimes(false);
+    const operating = getOperatingHoursForDate(selectedDate);
+    const allSlots = operating.length > 0 ? operating : WEEKDAY_HOURS;
+    setModalAvailableTimes(allSlots);
+    const nowTime = new Date().toLocaleTimeString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const defaultSlot =
+      selectedDate === todayStr
+        ? allSlots.find((s) => s > nowTime) || allSlots[allSlots.length - 1] || "10:00"
+        : allSlots[0] || "10:00";
+    setNewTime((prev) => (prev && allSlots.includes(prev) ? prev : defaultSlot));
+  }, [isModalOpen, selectedDate]);
 
   // Modal Alterar / Editar Agendamento
   const [editingApt, setEditingApt] = useState<any | null>(null);
@@ -542,8 +549,8 @@ export default function AgendaPage() {
 
   const handleCreateAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTime || !modalAvailableTimes.includes(newTime)) {
-      setCreateErrorMsg("Selecione um horário disponível e futuro na agenda.");
+    if (!newTime) {
+      setCreateErrorMsg("Selecione o horário do atendimento.");
       return;
     }
     setIsSubmitting(true);
@@ -572,7 +579,7 @@ export default function AgendaPage() {
         setNewClientEmail("");
         setNewClientPhone("");
         fetchAgenda();
-        setToastMessage(`Horário das ${newTime} reservado e bloqueado na agenda!`);
+        setToastMessage(`Atendimento das ${newTime} lançado no balcão (sem travar a agenda)!`);
       } else {
         const data = await res.json();
         setCreateErrorMsg(data.error || "Erro ao agendar.");
@@ -1262,7 +1269,9 @@ export default function AgendaPage() {
               </button>
 
               <h3 className="text-xl font-serif text-white mb-1">Novo Agendamento</h3>
-              <p className="text-xs text-gray-400 mb-6">Cadastro manual de horário na agenda da barbearia.</p>
+              <p className="text-xs text-gray-400 mb-6">
+                Lançamento de balcão / manual — escolha qualquer horário sem travar sua agenda online.
+              </p>
 
               {createErrorMsg && (
                 <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-300 text-xs mb-4">
@@ -1296,7 +1305,7 @@ export default function AgendaPage() {
                   </div>
                   <div>
                     <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
-                      Horário Disponível ({selectedDate.split("-").reverse().slice(0, 2).join("/")})
+                      Horário ({selectedDate.split("-").reverse().slice(0, 2).join("/")})
                     </label>
                     <select
                       required
@@ -1305,17 +1314,11 @@ export default function AgendaPage() {
                       onChange={(e) => setNewTime(e.target.value)}
                       className="w-full bg-[#050608] border border-white/10 rounded-xl px-3 py-2 text-white text-xs font-mono outline-none focus:border-[#DFBA73] disabled:opacity-50"
                     >
-                      {isLoadingModalTimes ? (
-                        <option value="">Carregando...</option>
-                      ) : modalAvailableTimes.length === 0 ? (
-                        <option value="">Sem horários livres</option>
-                      ) : (
-                        modalAvailableTimes.map((t) => (
-                          <option key={t} value={t}>
-                            {t} (Livre)
-                          </option>
-                        ))
-                      )}
+                      {modalAvailableTimes.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1359,10 +1362,10 @@ export default function AgendaPage() {
                 <div className="pt-2">
                   <button
                     type="submit"
-                    disabled={isSubmitting || !newTime || !modalAvailableTimes.includes(newTime)}
+                    disabled={isSubmitting || !newTime}
                     className="w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase font-mono tracking-wider text-xs py-3 rounded-xl transition-all shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    {isSubmitting ? "Agendando..." : !newTime ? "Sem horário disponível" : "Confirmar Agendamento"}
+                    {isSubmitting ? "Registrando..." : !newTime ? "Selecione um horário" : "Confirmar Lançamento"}
                   </button>
                 </div>
               </form>

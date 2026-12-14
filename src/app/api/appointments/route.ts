@@ -39,91 +39,96 @@ export async function POST(req: Request) {
     // 2. Identifica o serviço oficial correspondente (suporta IDs novos e legados)
     const matchedService = getServiceById(serviceId) || OFFICIAL_SERVICES[0];
 
-    // Validação estrita no fuso horário do Brasil (para online e Cliente Balcão)
+    // Validação estrita de disponibilidade e conflito aplica apenas ao agendamento online (balcão é livre e não trava a agenda)
     const appointmentDate = parseBrazilDateTime(date);
     const requestedBrazil = getBrazilDateAndTimeString(appointmentDate);
 
-    // 2.1 Validação de Domingo e Studio Fechado no Banco PostgreSQL
-    const dayCheck = await checkDayStatusDB(requestedBrazil.date);
-    if (dayCheck.isClosed) {
-      return NextResponse.json({ error: dayCheck.reason }, { status: 400 });
-    }
+    if (!isWalkIn) {
+      // 2.1 Validação de Domingo e Studio Fechado no Banco PostgreSQL
+      const dayCheck = await checkDayStatusDB(requestedBrazil.date);
+      if (dayCheck.isClosed) {
+        return NextResponse.json({ error: dayCheck.reason }, { status: 400 });
+      }
 
-    // 2.2 Validação de Folga, Saída Antecipada e Pausa para Almoço individual no Banco PostgreSQL (com duração)
-    const barberDaySchedule = await getBarberDayScheduleDB(assignedBarber.id, requestedBrazil.date);
-    if (!isBarberAvailable(assignedBarber.id, requestedBrazil.date) || barberDaySchedule.isClosed) {
-      return NextResponse.json(
-        { error: `${assignedBarber.name} não estará atendendo nesta data selecionada.` },
-        { status: 400 }
+      // 2.2 Validação de Folga, Saída Antecipada e Pausa para Almoço individual no Banco PostgreSQL (com duração)
+      const barberDaySchedule = await getBarberDayScheduleDB(assignedBarber.id, requestedBrazil.date);
+      if (!isBarberAvailable(assignedBarber.id, requestedBrazil.date) || barberDaySchedule.isClosed) {
+        return NextResponse.json(
+          { error: `${assignedBarber.name} não estará atendendo nesta data selecionada.` },
+          { status: 400 }
+        );
+      }
+
+      const daySchedule = await getDayScheduleDB(requestedBrazil.date);
+      if (daySchedule.earlyClosingTime && requestedBrazil.time > daySchedule.earlyClosingTime) {
+        return NextResponse.json(
+          { error: `O estúdio encerrará o expediente às ${daySchedule.earlyClosingTime} nesta data.` },
+          { status: 400 }
+        );
+      }
+
+      const lunchIntervals: BusyInterval[] = barberDaySchedule.lunchBreakSlots.map((slot) =>
+        toBusyInterval(slot, 60)
       );
-    }
+      if (hasIntervalConflict(requestedBrazil.time, matchedService.duration, lunchIntervals)) {
+        return NextResponse.json(
+          { error: `O horário das ${requestedBrazil.time} conflita com a pausa de almoço.` },
+          { status: 400 }
+        );
+      }
 
-    const daySchedule = await getDayScheduleDB(requestedBrazil.date);
-    if (daySchedule.earlyClosingTime && requestedBrazil.time > daySchedule.earlyClosingTime) {
-      return NextResponse.json(
-        { error: `O estúdio encerrará o expediente às ${daySchedule.earlyClosingTime} nesta data.` },
-        { status: 400 }
+      const brazilNow = getBrazilNow();
+
+      const isPast =
+        requestedBrazil.date < brazilNow.date ||
+        (requestedBrazil.date === brazilNow.date && requestedBrazil.time <= brazilNow.time);
+
+      if (isPast) {
+        return NextResponse.json(
+          { error: "Não é possível selecionar um horário que já passou. Por favor, escolha um horário futuro." },
+          { status: 400 }
+        );
+      }
+
+      // 2.3 Proteção matemática contra duplo agendamento apenas com reservas online (balcão não trava a agenda)
+      const dayStart = new Date(`${requestedBrazil.date}T00:00:00-03:00`);
+      const dayEnd = new Date(`${requestedBrazil.date}T23:59:59-03:00`);
+      const memAptsDay = getAppointmentsForDate(requestedBrazil.date, assignedBarber.id).filter(
+        (apt) => apt.status !== "CANCELLED" && !apt.isWalkIn && apt.user?.id !== "balcao-sistema"
       );
-    }
-
-    const lunchIntervals: BusyInterval[] = barberDaySchedule.lunchBreakSlots.map((slot) =>
-      toBusyInterval(slot, 60)
-    );
-    if (hasIntervalConflict(requestedBrazil.time, matchedService.duration, lunchIntervals)) {
-      return NextResponse.json(
-        { error: `O horário das ${requestedBrazil.time} conflita com a pausa de almoço.` },
-        { status: 400 }
+      const busyIntervals: BusyInterval[] = memAptsDay.map((apt) =>
+        toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration)
       );
-    }
+      const seenIds = new Set(memAptsDay.map((a) => a.id));
 
-    const brazilNow = getBrazilNow();
+      try {
+        const dbDayApts = await prisma.appointment.findMany({
+          where: {
+            date: { gte: dayStart, lte: dayEnd },
+            status: { notIn: ["CANCELLED"] },
+            userId: { not: "balcao-sistema" },
+            OR: [
+              { barberId: assignedBarber.id },
+              ...(assignedBarber.id === OWNER_BARBER_ID ? [{ barberId: null }] : []),
+            ],
+          },
+          include: { service: true, user: { select: { role: true } } },
+        });
+        (dbDayApts || [])
+          .filter((apt) => apt.user?.role !== "WALKIN")
+          .forEach((apt) => {
+            if (!seenIds.has(apt.id)) {
+              busyIntervals.push(toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration));
+            }
+          });
+      } catch (_) {}
 
-    const isPast =
-      requestedBrazil.date < brazilNow.date ||
-      (requestedBrazil.date === brazilNow.date && requestedBrazil.time <= brazilNow.time);
-
-    if (isPast) {
-      return NextResponse.json(
-        { error: "Não é possível selecionar um horário que já passou. Por favor, escolha um horário futuro." },
-        { status: 400 }
-      );
-    }
-
-    // 2.3 Proteção matemática contra duplo agendamento / sobreposição de duração no mesmo barbeiro
-    const dayStart = new Date(`${requestedBrazil.date}T00:00:00-03:00`);
-    const dayEnd = new Date(`${requestedBrazil.date}T23:59:59-03:00`);
-    const memAptsDay = getAppointmentsForDate(requestedBrazil.date, assignedBarber.id).filter(
-      (apt) => apt.status !== "CANCELLED"
-    );
-    const busyIntervals: BusyInterval[] = memAptsDay.map((apt) =>
-      toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration)
-    );
-    const seenIds = new Set(memAptsDay.map((a) => a.id));
-
-    try {
-      const dbDayApts = await prisma.appointment.findMany({
-        where: {
-          date: { gte: dayStart, lte: dayEnd },
-          status: { notIn: ["CANCELLED"] },
-          OR: [
-            { barberId: assignedBarber.id },
-            ...(assignedBarber.id === OWNER_BARBER_ID ? [{ barberId: null }] : []),
-          ],
-        },
-        include: { service: true },
-      });
-      (dbDayApts || []).forEach((apt) => {
-        if (!seenIds.has(apt.id)) {
-          busyIntervals.push(toBusyInterval(formatAptTimeToHHMM(apt.date), apt.service?.duration));
-        }
-      });
-    } catch (_) {}
-
-    if (hasIntervalConflict(requestedBrazil.time, matchedService.duration, busyIntervals)) {
-      return NextResponse.json(
-        { error: `O horário das ${requestedBrazil.time} conflita com outro agendamento na agenda de ${assignedBarber.name}. Por favor, escolha outro horário.` },
-        { status: 409 }
-      );
+      if (hasIntervalConflict(requestedBrazil.time, matchedService.duration, busyIntervals)) {
+        return NextResponse.json(
+          { error: `O horário das ${requestedBrazil.time} conflita com outro agendamento na agenda de ${assignedBarber.name}. Por favor, escolha outro horário.` },
+          { status: 409 }
+        );
+      }
     }
 
     const rawPhone = (clientPhone || "").trim();
@@ -166,6 +171,7 @@ export async function POST(req: Request) {
         email: persistentClient.email || formattedEmail || undefined,
       },
       status: appointmentStatus,
+      isWalkIn: Boolean(isWalkIn),
       paymentMethod: paymentMethod || "PIX",
       durationSpent: appointmentStatus === "COMPLETED" ? matchedService.duration : undefined,
     });
@@ -228,21 +234,17 @@ export async function POST(req: Request) {
         : null;
 
       if (isWalkIn) {
-        if (existingDbClient) {
-          dbClient = existingDbClient;
-        } else {
-          dbClient = await prisma.user.upsert({
-            where: { id: "balcao-sistema" },
-            update: {},
-            create: {
-              id: "balcao-sistema",
-              name: "Cliente Balcão",
-              role: "WALKIN",
-              email: null,
-              phone: null,
-            },
-          });
-        }
+        dbClient = await prisma.user.upsert({
+          where: { id: "balcao-sistema" },
+          update: {},
+          create: {
+            id: "balcao-sistema",
+            name: "Cliente Balcão",
+            role: "WALKIN",
+            email: null,
+            phone: null,
+          },
+        });
       } else {
         const hashedPassword = await bcrypt.hash(finalPassword, 10);
         if (existingDbClient) {
