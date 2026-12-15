@@ -24,7 +24,7 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { BARBERS, BarberData, OWNER_BARBER_ID, getBarberById, isOwnerBarberId, computeAppointmentSplit } from "@/lib/barbers";
-import { OFFICIAL_SERVICES, ServiceItem } from "@/lib/services";
+import { OFFICIAL_SERVICES, ServiceItem, buildCombinedService } from "@/lib/services";
 import { getDisplayTime } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";
 import { getOperatingHoursForDate, WEEKDAY_HOURS } from "@/lib/scheduling";
@@ -100,7 +100,12 @@ export default function AgendaPage() {
   const [newClientName, setNewClientName] = useState("");
   const [newClientEmail, setNewClientEmail] = useState("");
   const [newClientPhone, setNewClientPhone] = useState("");
-  const [newServiceId, setNewServiceId] = useState(OFFICIAL_SERVICES[0].id);
+  const [newServiceIds, setNewServiceIds] = useState<string[]>([OFFICIAL_SERVICES[0].id]);
+  const toggleNewService = (id: string) => {
+    setNewServiceIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
   const [newBarberId, setNewBarberId] = useState<string>(OWNER_BARBER_ID);
   const [newTime, setNewTime] = useState("10:00");
   const [modalAvailableTimes, setModalAvailableTimes] = useState<string[]>([]);
@@ -557,17 +562,23 @@ export default function AgendaPage() {
       setCreateErrorMsg("Selecione o horário do atendimento.");
       return;
     }
+    if (newServiceIds.length === 0) {
+      setCreateErrorMsg("Selecione pelo menos 1 serviço.");
+      return;
+    }
     setIsSubmitting(true);
     setCreateErrorMsg("");
 
     const fullDate = `${selectedDate}T${newTime}:00-03:00`;
+    const combinedNewService = buildCombinedService(newServiceIds);
 
     try {
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          serviceId: newServiceId,
+          serviceId: combinedNewService.id,
+          serviceIds: newServiceIds,
           barberId: newBarberId || OWNER_BARBER_ID,
           date: fullDate,
           clientName: newClientName.trim() || "Cliente Balcão",
@@ -1375,27 +1386,63 @@ export default function AgendaPage() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Serviço</label>
-                  <select
-                    value={newServiceId}
-                    onChange={(e) => setNewServiceId(e.target.value)}
-                    className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2 text-white text-xs outline-none"
-                  >
-                    {OFFICIAL_SERVICES.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} — R$ {s.price.toFixed(2)}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-mono uppercase text-gray-400">
+                      Serviços (1 ou mais)
+                    </label>
+                    <span className="text-[10px] font-mono text-[#DFBA73]">
+                      {newServiceIds.length > 0
+                        ? (() => {
+                            const c = buildCombinedService(newServiceIds);
+                            return `${newServiceIds.length}× · R$ ${c.price.toFixed(2)} (${c.duration}m)`;
+                          })()
+                        : "Selecione ao menos 1"}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-xl p-2">
+                    {OFFICIAL_SERVICES.map((s) => {
+                      const checked = newServiceIds.includes(s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => toggleNewService(s.id)}
+                          aria-pressed={checked}
+                          className={`w-full text-left px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                            checked
+                              ? "bg-[#DFBA73]/15 border-[#DFBA73]/60 text-white"
+                              : "bg-white/[0.02] border-white/5 text-gray-300 hover:border-white/15"
+                          }`}
+                        >
+                          <span className="truncate">{s.name} — R$ {s.price.toFixed(2)}</span>
+                          <span
+                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                              checked
+                                ? "bg-[#DFBA73] border-[#DFBA73] text-black"
+                                : "border-white/25 text-transparent"
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="pt-2">
                   <button
                     type="submit"
-                    disabled={isSubmitting || !newTime}
+                    disabled={isSubmitting || !newTime || newServiceIds.length === 0}
                     className="w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase font-mono tracking-wider text-xs py-3 rounded-xl transition-all shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    {isSubmitting ? "Registrando..." : !newTime ? "Selecione um horário" : "Confirmar Lançamento"}
+                    {isSubmitting
+                      ? "Registrando..."
+                      : newServiceIds.length === 0
+                      ? "Selecione 1 ou mais serviços"
+                      : !newTime
+                      ? "Selecione um horário"
+                      : "Confirmar Lançamento"}
                   </button>
                 </div>
               </form>

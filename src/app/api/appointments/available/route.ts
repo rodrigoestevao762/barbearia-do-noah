@@ -5,7 +5,7 @@ import { getBrazilNow, formatAptTimeToHHMM } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";
 import { isBarberAvailable, getBarberLunchBreakTime, parseLunchBreakSlots } from "@/lib/barber-availability";
 import { getDayScheduleDB, getBarberDayScheduleDB } from "@/lib/studio-schedule";
-import { getServiceById } from "@/lib/services";
+import { getServiceById, buildCombinedService } from "@/lib/services";
 import { OWNER_BARBER_ID, getBarberById } from "@/lib/barbers";
 import { getOperatingHoursForDate, toBusyInterval, hasIntervalConflict, BusyInterval } from "@/lib/scheduling";
 
@@ -23,9 +23,22 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get("date");
     const barberId = searchParams.get("barberId") || OWNER_BARBER_ID;
+    const serviceIdsParam = searchParams.get("serviceIds");
     const serviceId = searchParams.get("serviceId");
-    const candidateService = getServiceById(serviceId);
-    const candidateDuration = candidateService?.duration || 30;
+    const durationParam = Number(searchParams.get("duration") || 0);
+
+    let candidateDuration = 30;
+    if (serviceIdsParam) {
+      const ids = serviceIdsParam.split(",").map((s) => s.trim()).filter(Boolean);
+      if (ids.length > 0) {
+        candidateDuration = buildCombinedService(ids).duration || 30;
+      }
+    } else if (serviceId) {
+      const candidateService = getServiceById(serviceId);
+      candidateDuration = candidateService?.duration || 30;
+    } else if (durationParam > 0) {
+      candidateDuration = durationParam;
+    }
 
     if (!dateParam) {
       return NextResponse.json({ error: "Data não informada" }, { status: 400 });

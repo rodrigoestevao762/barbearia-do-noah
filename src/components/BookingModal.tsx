@@ -27,7 +27,7 @@ import {
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import { BARBERS, BarberData, OWNER_BARBER_ID } from "@/lib/barbers";
-import { OFFICIAL_SERVICES, ServiceItem } from "@/lib/services";
+import { OFFICIAL_SERVICES, ServiceItem, buildCombinedService } from "@/lib/services";
 import { checkDayStatus } from "@/lib/holidays";
 import { getOperatingHoursForDate } from "@/lib/scheduling";
 
@@ -48,10 +48,22 @@ export default function BookingModal({
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
 
-  // Passos: 1 = Escolha do Serviço, 2 = Escolha do Barbeiro, 3 = Data, Horário & Cadastro
+  // Passos: 1 = Escolha dos Serviços (1 ou mais), 2 = Escolha do Barbeiro, 3 = Data, Horário & Cadastro
   const [step, setStep] = useState(1);
   const [services, setServices] = useState<ServiceItem[]>(OFFICIAL_SERVICES);
-  const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
+  const [selectedServices, setSelectedServices] = useState<ServiceItem[]>([]);
+  const selectedService =
+    selectedServices.length > 0
+      ? buildCombinedService(selectedServices.map((s) => s.id))
+      : null;
+
+  const toggleServiceSelection = (service: ServiceItem) => {
+    setSelectedServices((prev) =>
+      prev.some((s) => s.id === service.id)
+        ? prev.filter((s) => s.id !== service.id)
+        : [...prev, service]
+    );
+  };
   const [selectedBarber, setSelectedBarber] = useState<BarberData>(BARBERS[0]);
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedTime, setSelectedTime] = useState("");
@@ -118,15 +130,15 @@ export default function BookingModal({
           (d) => d.id === initialServiceId || d.name.toLowerCase() === initialServiceId.toLowerCase()
         );
         if (s) {
-          setSelectedService(s);
+          setSelectedServices([s]);
           setStep(foundBarber ? 3 : 2); // Se já tiver barbeiro, vai direto pro horário, senão vai pro barbeiro
         } else {
           setStep(1);
-          setSelectedService(null);
+          setSelectedServices([]);
         }
       } else {
         setStep(1);
-        setSelectedService(null);
+        setSelectedServices([]);
       }
 
       setSelectedDate(getTodayStr());
@@ -187,7 +199,10 @@ export default function BookingModal({
     });
 
     const barberId = selectedBarber?.id || OWNER_BARBER_ID;
-    const serviceParam = selectedService?.id ? `&serviceId=${encodeURIComponent(selectedService.id)}` : "";
+    const serviceParam =
+      selectedServices.length > 0
+        ? `&serviceIds=${encodeURIComponent(selectedServices.map((s) => s.id).join(","))}`
+        : "";
     fetch(`/api/appointments/available?date=${selectedDate}&barberId=${barberId}${serviceParam}&t=${Date.now()}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
@@ -229,8 +244,8 @@ export default function BookingModal({
   const handleBookingSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    if (!selectedService) {
-      setErrorMsg("Por favor, selecione um serviço no Passo 1.");
+    if (!selectedService || selectedServices.length === 0) {
+      setErrorMsg("Por favor, selecione pelo menos um serviço no Passo 1.");
       setStep(1);
       return;
     }
@@ -279,6 +294,7 @@ export default function BookingModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           serviceId: selectedService.id,
+          serviceIds: selectedServices.map((s) => s.id),
           barberId: selectedBarber?.id || OWNER_BARBER_ID,
           date: fullDate,
           clientName: clientName.trim(),
@@ -564,57 +580,111 @@ export default function BookingModal({
             </div>
           ) : (
             <>
-              {/* STEP 1: ESCOLHA DO SERVIÇO / RITUAL */}
+              {/* STEP 1: ESCOLHA DE 1 OU MAIS SERVIÇOS */}
               {step === 1 && (
                 <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
-                  <div className="flex justify-between items-center">
+                  <div className="flex justify-between items-center gap-2 flex-wrap">
                     <p className="text-[#DFBA73] text-xs uppercase tracking-widest font-mono font-bold flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5" />
-                      Passo 1: Selecione o Ritual Desejado
+                      Passo 1: Selecione 1 ou mais Serviços
                     </p>
-                    <span className="text-xs text-gray-400 font-mono">{services.length} opções exclusivas</span>
+                    <span className="text-xs text-gray-400 font-mono">
+                      {selectedServices.length > 0
+                        ? `${selectedServices.length} selecionado${selectedServices.length > 1 ? "s" : ""}`
+                        : `${services.length} opções exclusivas`}
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1">
-                    {services.map((s) => (
-                      <div 
-                        key={s.id} 
-                        onClick={() => {
-                          setSelectedService(s);
-                          setStep(2); // Avança automaticamente para o barbeiro
-                        }}
-                        className={`p-3.5 border rounded-2xl cursor-pointer transition-all duration-300 flex items-center gap-3 ${
-                          selectedService?.id === s.id 
-                            ? "border-[#DFBA73] bg-[#DFBA73]/15 shadow-lg shadow-[#DFBA73]/15 ring-1 ring-[#DFBA73]/50" 
-                            : "border-white/10 hover:border-[#DFBA73]/40 bg-white/[0.02] hover:bg-white/[0.05]"
-                        }`}
-                      >
-                        <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-white/10">
-                          <Image
-                            src={s.image}
-                            alt={s.name}
-                            fill
-                            className="object-cover object-center"
-                            sizes="56px"
-                          />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <h4 className="text-sm font-serif text-white truncate">{s.name}</h4>
-                            {s.badge && (
-                              <span className="text-[8px] bg-[#DFBA73]/20 text-[#F5D799] border border-[#DFBA73]/30 px-1.5 py-0.2 rounded font-bold uppercase">
-                                {s.badge}
-                              </span>
-                            )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[44vh] overflow-y-auto pr-1">
+                    {services.map((s) => {
+                      const isChecked = selectedServices.some((item) => item.id === s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => toggleServiceSelection(s)}
+                          aria-pressed={isChecked}
+                          className={`p-3.5 border rounded-2xl cursor-pointer transition-all duration-300 flex items-center gap-3 text-left ${
+                            isChecked
+                              ? "border-[#DFBA73] bg-[#DFBA73]/15 shadow-lg shadow-[#DFBA73]/15 ring-1 ring-[#DFBA73]/50"
+                              : "border-white/10 hover:border-[#DFBA73]/40 bg-white/[0.02] hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-white/10">
+                            <Image
+                              src={s.image}
+                              alt={s.name}
+                              fill
+                              className="object-cover object-center"
+                              sizes="56px"
+                            />
                           </div>
-                          <p className="text-[11px] text-gray-400 line-clamp-1 mt-0.5">{s.description}</p>
-                          <p className="text-[10px] text-gray-500 font-mono">{s.duration} minutos</p>
-                        </div>
-                        <span className="text-[#DFBA73] font-mono font-bold text-sm shrink-0">
-                          R$ {s.price}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h4 className="text-sm font-serif text-white truncate">{s.name}</h4>
+                              {s.badge && (
+                                <span className="text-[8px] bg-[#DFBA73]/20 text-[#F5D799] border border-[#DFBA73]/30 px-1.5 py-0.2 rounded font-bold uppercase">
+                                  {s.badge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-gray-400 line-clamp-1 mt-0.5">{s.description}</p>
+                            <p className="text-[10px] text-gray-500 font-mono">{s.duration} minutos</p>
+                          </div>
+                          <div className="flex flex-col items-end gap-1.5 shrink-0">
+                            <span className="text-[#DFBA73] font-mono font-bold text-sm">
+                              R$ {s.price}
+                            </span>
+                            <span
+                              className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
+                                isChecked
+                                  ? "bg-[#DFBA73] border-[#DFBA73] text-black"
+                                  : "border-white/25 text-transparent"
+                              }`}
+                            >
+                              <Check className="w-3 h-3" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Barra de resumo e avanço multi-serviço */}
+                  <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-[#DFBA73]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      {selectedService ? (
+                        <>
+                          <span className="text-[10px] font-mono uppercase text-[#DFBA73] font-bold block">
+                            {selectedServices.length} {selectedServices.length === 1 ? "serviço selecionado" : "serviços selecionados"} · {selectedService.duration} min
+                          </span>
+                          <span className="text-xs sm:text-sm text-white font-medium block truncate">
+                            {selectedService.name}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-gray-400 font-light">
+                          Toque nos serviços acima para adicionar 1 ou mais ao seu horário.
                         </span>
-                      </div>
-                    ))}
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {selectedService && (
+                        <span className="text-base font-serif font-bold text-[#F5D799]">
+                          R$ {selectedService.price}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={selectedServices.length === 0}
+                        onClick={() => setStep(2)}
+                        className="bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black px-5 py-3 rounded-xl text-xs font-bold uppercase font-mono tracking-wider flex items-center gap-1.5 hover:brightness-110 transition-all shadow-lg shadow-[#DFBA73]/25 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <span>Continuar</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 </motion.div>
               )}
@@ -622,14 +692,19 @@ export default function BookingModal({
               {/* STEP 2: ESCOLHA DO BARBEIRO DA UNIDADE MATRIZ */}
               {step === 2 && (
                 <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-5">
-                  <div className="flex justify-between items-baseline border-b border-white/5 pb-2">
+                  <div className="flex justify-between items-baseline gap-2 flex-wrap border-b border-white/5 pb-2">
                     <p className="text-[#DFBA73] text-xs uppercase tracking-widest font-mono font-bold flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5" />
                       Passo 2: Barbeiro da Matriz
                     </p>
-                    <span className="text-xs text-gray-400 font-light">
-                      Serviço: <strong className="text-white">{selectedService?.name} (R$ {selectedService?.price})</strong>
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="text-xs text-gray-400 hover:text-[#DFBA73] font-light text-right cursor-pointer"
+                    >
+                      Serviços: <strong className="text-white">{selectedService?.name} (R$ {selectedService?.price})</strong>{" "}
+                      <span className="underline text-[#DFBA73]">+ editar</span>
+                    </button>
                   </div>
 
                   <p className="text-xs text-gray-300 font-light leading-relaxed">
@@ -756,7 +831,7 @@ export default function BookingModal({
                         onClick={() => setStep(1)}
                         className="text-[11px] text-gray-400 hover:text-white underline font-mono cursor-pointer"
                       >
-                        Trocar ritual
+                        Editar / + serviços
                       </button>
                     </div>
                   </div>

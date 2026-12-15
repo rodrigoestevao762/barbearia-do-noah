@@ -230,11 +230,12 @@ export function computeAppointmentSplit(
   const svcName = (apt.service?.name || "").trim();
   const hasChemical = isChemicalService(apt.service);
 
-  // Se for um serviço combinado via "Serviço Extra" (ex: "Corte + Coloração")
+  // Se for um serviço combinado via "Serviço Extra" ou multi-serviço na agenda (ex: "Corte + Coloração")
   if (
     hasChemical &&
-    apt.service?.id?.startsWith("extra-") &&
-    svcName.includes(" + ")
+    (apt.service?.id?.startsWith("extra-") ||
+      apt.service?.id?.startsWith("multi-") ||
+      svcName.includes(" + "))
   ) {
     let chemicalAmount = 0;
     const parts = svcName.split(" + ");

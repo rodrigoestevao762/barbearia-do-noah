@@ -388,3 +388,50 @@ export function getServiceById(id?: string | null): ServiceItem | undefined {
     (s) => s.id === id || s.name.toLowerCase() === lower || s.id === lower
   );
 }
+
+/**
+ * Consolida 1 ou mais serviços selecionados em um objeto ServiceItem único
+ * com preço e duração somados e ID determinístico para compatibilidade com Prisma/agenda.
+ */
+export function buildCombinedService(ids: Array<string | null | undefined>): ServiceItem {
+  const uniqueServices: ServiceItem[] = [];
+  const seen = new Set<string>();
+
+  for (const rawId of ids) {
+    const svc = getServiceById(rawId);
+    if (svc && !seen.has(svc.id)) {
+      seen.add(svc.id);
+      uniqueServices.push(svc);
+    }
+  }
+
+  if (uniqueServices.length === 0) {
+    return OFFICIAL_SERVICES[0];
+  }
+  if (uniqueServices.length === 1) {
+    return uniqueServices[0];
+  }
+
+  const joinedIds = uniqueServices.map((s) => s.id).join("+");
+  const compactHash = Array.from(joinedIds)
+    .reduce((acc, ch) => ((acc * 31 + ch.charCodeAt(0)) >>> 0), 7)
+    .toString(36);
+  const combinedId = joinedIds.length <= 72 ? `multi-${joinedIds}` : `multi-${uniqueServices.length}-${compactHash}`;
+
+  const totalPrice = Math.round(uniqueServices.reduce((acc, s) => acc + s.price, 0) * 100) / 100;
+  const totalDuration = uniqueServices.reduce((acc, s) => acc + s.duration, 0);
+  const hasChemical = uniqueServices.some((s) => s.category === "quimica");
+
+  return {
+    id: combinedId,
+    index: uniqueServices[0].index,
+    name: uniqueServices.map((s) => s.name).join(" + "),
+    category: hasChemical ? "quimica" : uniqueServices[0].category,
+    categoryLabel: uniqueServices.length > 1 ? "Múltiplos Serviços" : uniqueServices[0].categoryLabel,
+    description: `Serviços selecionados: ${uniqueServices.map((s) => s.name).join(" + ")}.`,
+    price: totalPrice,
+    duration: totalDuration,
+    image: uniqueServices[0].image,
+    badge: `${uniqueServices.length} SERVIÇOS`,
+  };
+}

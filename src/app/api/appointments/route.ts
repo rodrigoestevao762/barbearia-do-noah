@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { BARBERS, OWNER_BARBER_ID, isOwnerBarberId, getBarberById } from '@/lib/barbers';
-import { OFFICIAL_SERVICES, getServiceById } from '@/lib/services';
+import { OFFICIAL_SERVICES, getServiceById, buildCombinedService } from '@/lib/services';
 import { addStoredAppointment, getAllStoredAppointments, getAppointmentsForDate } from '@/lib/appointments-store';
 import { upsertStoredUser } from '@/lib/users-store';
 import { getBrazilNow, getBrazilDateAndTimeString, parseBrazilDateTime, formatAptTimeToHHMM } from '@/lib/timezone';
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     let { 
       serviceId, 
+      serviceIds,
       barberId, 
       date, 
       isWalkIn, 
@@ -36,8 +37,13 @@ export async function POST(req: Request) {
       barberId = assignedBarber.id;
     }
 
-    // 2. Identifica o serviço oficial correspondente (suporta IDs novos e legados)
-    const matchedService = getServiceById(serviceId) || OFFICIAL_SERVICES[0];
+    // 2. Identifica 1 ou mais serviços selecionados (compatível com seleção simples ou múltipla)
+    const requestedServiceIds: string[] = Array.isArray(serviceIds) && serviceIds.length > 0
+      ? serviceIds.map((id: any) => String(id))
+      : serviceId
+      ? [String(serviceId)]
+      : [OFFICIAL_SERVICES[0].id];
+    const matchedService = buildCombinedService(requestedServiceIds);
 
     // Validação estrita de disponibilidade e conflito aplica apenas ao agendamento online (balcão é livre e não trava a agenda)
     const appointmentDate = parseBrazilDateTime(date);

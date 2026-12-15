@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X } from "lucide-react";
+import { X, Check } from "lucide-react";
 import {
   BARBERS,
   OWNER_BARBER_ID,
@@ -10,7 +10,7 @@ import {
   isOwnerBarberId,
   getServiceCommissionRate,
 } from "@/lib/barbers";
-import { OFFICIAL_SERVICES } from "@/lib/services";
+import { OFFICIAL_SERVICES, buildCombinedService } from "@/lib/services";
 import { getDisplayTime } from "@/lib/timezone";
 import { getOperatingHoursForDate, WEEKDAY_HOURS } from "@/lib/scheduling";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
@@ -40,7 +40,12 @@ export default function WalkInModal({
     hour12: false,
   });
 
-  const [selectedServiceId, setSelectedServiceId] = useState<string>("corte");
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(["corte"]);
+  const toggleWalkInService = (id: string) => {
+    setSelectedServiceIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
   const [walkInBarberId, setWalkInBarberId] = useState<string>(() =>
     isAdmin ? OWNER_BARBER_ID : currentBarberId
   );
@@ -106,11 +111,14 @@ export default function WalkInModal({
       setWalkInError("Selecione o horário do atendimento.");
       return;
     }
+    if (selectedServiceIds.length === 0) {
+      setWalkInError("Selecione pelo menos 1 serviço realizado.");
+      return;
+    }
     setIsSubmitting(true);
     setWalkInError(null);
     try {
-      const chosenService =
-        OFFICIAL_SERVICES.find((s) => s.id === selectedServiceId) || OFFICIAL_SERVICES[0];
+      const chosenService = buildCombinedService(selectedServiceIds);
       const targetDate = walkInDate || defaultDate;
       const targetTime = walkInTime;
       const res = await fetch("/api/appointments", {
@@ -118,6 +126,7 @@ export default function WalkInModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           serviceId: chosenService.id,
+          serviceIds: selectedServiceIds,
           barberId: walkInBarberId,
           date: `${targetDate}T${targetTime}:00-03:00`,
           isWalkIn: true,
@@ -267,25 +276,65 @@ export default function WalkInModal({
               </div>
 
               <div>
-                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
-                  Serviço Realizado
-                </label>
-                <select
-                  value={selectedServiceId}
-                  onChange={(e) => setSelectedServiceId(e.target.value)}
-                  className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none"
-                >
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[11px] font-mono uppercase text-gray-400">
+                    Serviços Realizados (1 ou mais)
+                  </label>
+                  <span className="text-[10px] font-mono text-[#DFBA73] font-bold">
+                    {selectedServiceIds.length > 0
+                      ? (() => {
+                          const selectedObjs = OFFICIAL_SERVICES.filter((s) =>
+                            selectedServiceIds.includes(s.id)
+                          );
+                          const totalP = selectedObjs.reduce((a, s) => a + s.price, 0);
+                          const totalComm = selectedObjs.reduce(
+                            (a, s) => a + s.price * getServiceCommissionRate(s, !isEmployeeSelected),
+                            0
+                          );
+                          return isEmployeeSelected
+                            ? `${selectedServiceIds.length}× · R$ ${totalP.toFixed(2)} (Comissão: R$ ${totalComm.toFixed(2)})`
+                            : `${selectedServiceIds.length}× · Total R$ ${totalP.toFixed(2)}`;
+                        })()
+                      : "Nenhum selecionado"}
+                  </span>
+                </div>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2">
                   {OFFICIAL_SERVICES.map((s) => {
+                    const checked = selectedServiceIds.includes(s.id);
                     const rate = getServiceCommissionRate(s, false);
                     const comm = Math.round(s.price * rate * 100) / 100;
                     return (
-                      <option key={s.id} value={s.id}>
-                        {s.name} — R$ {s.price.toFixed(2)}{" "}
-                        {isEmployeeSelected ? `(Comissão ${Math.round(rate * 100)}%: R$ ${comm.toFixed(2)})` : ""}
-                      </option>
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => toggleWalkInService(s.id)}
+                        aria-pressed={checked}
+                        className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                          checked
+                            ? "bg-[#DFBA73]/15 border-[#DFBA73]/60 text-white"
+                            : "bg-white/[0.02] border-white/5 text-gray-300 hover:border-white/15"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="font-medium block truncate">{s.name}</span>
+                          <span className="text-[10px] font-mono text-gray-400">
+                            {s.duration} min · R$ {s.price.toFixed(2)}
+                            {isEmployeeSelected ? ` · Com. ${Math.round(rate * 100)}% (R$ ${comm.toFixed(2)})` : ""}
+                          </span>
+                        </div>
+                        <span
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                            checked
+                              ? "bg-[#DFBA73] border-[#DFBA73] text-black"
+                              : "border-white/20 text-transparent"
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      </button>
                     );
                   })}
-                </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -334,11 +383,13 @@ export default function WalkInModal({
               <div className="pt-2">
                 <button
                   onClick={submitWalkIn}
-                  disabled={isSubmitting || !walkInTime}
+                  disabled={isSubmitting || !walkInTime || selectedServiceIds.length === 0}
                   className="w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase font-mono tracking-wider text-xs py-3.5 rounded-xl transition-all shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isSubmitting
                     ? "Registrando no Caixa..."
+                    : selectedServiceIds.length === 0
+                    ? "Selecione 1 ou mais serviços"
                     : !walkInTime
                     ? "Selecione um horário"
                     : walkInStatus === "COMPLETED"
