@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { 
   Sparkles, Calendar, Clock, RotateCcw, User, LogOut, Award, Star, 
   CheckCircle, CheckCircle2, MessageCircle, MapPin, ChevronRight, Home, 
-  AlertTriangle, AlertCircle, X, Check, Edit2, Crown
+  AlertTriangle, AlertCircle, X, Check, Edit2, Crown, Wallet, Plus, CreditCard
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import Image from "next/image";
@@ -28,6 +28,25 @@ export default function ClientDashboard() {
   const [loading, setLoading] = useState(true);
   const [greeting, setGreeting] = useState("Olá");
   const [newBookingBanner, setNewBookingBanner] = useState(false);
+
+  // Carteira & Saldo de Créditos do Cliente
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [pendingWalletBalance, setPendingWalletBalance] = useState<number>(0);
+  const [totalWalletSpent, setTotalWalletSpent] = useState<number>(0);
+  const [walletTransactions, setWalletTransactions] = useState<any[]>([]);
+  const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
+  const [topupAmount, setTopupAmount] = useState<string>("100");
+  const [topupPaymentMethod, setTopupPaymentMethod] = useState<string>("PIX");
+  const [topupNotes, setTopupNotes] = useState<string>("");
+  const [isSubmittingTopup, setIsSubmittingTopup] = useState(false);
+  const [topupError, setTopupError] = useState<string | null>(null);
+  const [topupSuccess, setTopupSuccess] = useState<{
+    amount: number;
+    paymentMethod: string;
+    whatsappUrl: string;
+    cardInterestWarning?: string | null;
+    transactionId: string;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.search.includes("newBooking=1")) {
@@ -102,9 +121,13 @@ export default function ClientDashboard() {
   }, [session]);
 
   const loadDashboardData = () => {
-    fetch("/api/dashboard")
-      .then((res) => res.json())
-      .then((data) => {
+    Promise.all([
+      fetch("/api/dashboard").then((res) => res.json()),
+      fetch("/api/wallet", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ])
+      .then(([data, walletData]) => {
         if (data.isClient) {
           if (data.client) {
             setClientData({
@@ -112,6 +135,9 @@ export default function ClientDashboard() {
               email: data.client.email || "",
               phone: data.client.phone || "",
             });
+            if (typeof data.client.walletBalance === "number") {
+              setWalletBalance(data.client.walletBalance);
+            }
           }
           if (data.appointments) {
             const sorted = data.appointments.sort(
@@ -120,9 +146,55 @@ export default function ClientDashboard() {
             setAppointments(sorted);
           }
         }
+        if (walletData && typeof walletData.balance === "number") {
+          setWalletBalance(walletData.balance);
+          setPendingWalletBalance(walletData.pendingBalance || 0);
+          setTotalWalletSpent(walletData.totalSpent || 0);
+          setWalletTransactions(Array.isArray(walletData.transactions) ? walletData.transactions : []);
+        }
         setLoading(false);
       })
       .catch(() => setLoading(false));
+  };
+
+  const handleRequestWalletTopup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingTopup) return;
+    setTopupError(null);
+    const val = parseFloat(topupAmount.replace(",", "."));
+    if (!Number.isFinite(val) || val <= 0) {
+      setTopupError("Informe um valor válido em R$ para adicionar à carteira.");
+      return;
+    }
+    setIsSubmittingTopup(true);
+    try {
+      const res = await fetch("/api/wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: val,
+          paymentMethod: topupPaymentMethod,
+          notes: topupNotes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setTopupError(data.error || "Não foi possível solicitar a adição de saldo.");
+        return;
+      }
+      setTopupSuccess({
+        amount: val,
+        paymentMethod: topupPaymentMethod,
+        whatsappUrl: data.whatsappUrl,
+        cardInterestWarning: data.cardInterestWarning,
+        transactionId: data.transaction?.id || "",
+      });
+      loadDashboardData();
+    } catch {
+      setTopupError("Erro de conexão ao registrar solicitação de saldo.");
+    } finally {
+      setIsSubmittingTopup(false);
+    }
   };
 
   useEffect(() => {
@@ -523,6 +595,126 @@ export default function ClientDashboard() {
               </button>
             </motion.div>
 
+            {/* ── CARD 1B: CARTEIRA VIP & SALDO DE CRÉDITOS ── */}
+            <motion.div
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-gradient-to-br from-[#0B1018] via-[#080A0E] to-[#050608] border border-emerald-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 relative overflow-hidden"
+            >
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 flex items-center justify-center shrink-0">
+                    <Wallet className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-emerald-300 font-bold block">
+                      Carteira VIP · Crédito Pré-Pago
+                    </span>
+                    <div className="flex flex-wrap items-baseline gap-3 mt-1">
+                      <h3 className="text-3xl font-serif font-bold text-white">
+                        R$ {walletBalance.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                      </h3>
+                      {pendingWalletBalance > 0 && (
+                        <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300">
+                          + R$ {pendingWalletBalance.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} aguardando gestor
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-400 font-light mt-1">
+                      Adicione saldo com o gestor e desconte automaticamente em cada serviço que quiser. Já utilizado: <strong className="text-gray-200">R$ {totalWalletSpent.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong>.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTopupSuccess(null);
+                    setTopupError(null);
+                    setTopupAmount("100");
+                    setTopupPaymentMethod("PIX");
+                    setTopupNotes("");
+                    setIsWalletModalOpen(true);
+                  }}
+                  className="w-full md:w-auto px-5 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider font-mono flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4" /> Adicionar Saldo
+                </button>
+              </div>
+
+              {walletTransactions.length > 0 && (
+                <div className="pt-4 border-t border-white/10 space-y-2">
+                  <p className="text-[10px] font-mono uppercase tracking-widest text-gray-400 font-bold">
+                    Movimentações Recentes do Saldo
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
+                    {walletTransactions.slice(0, 8).map((tx: any) => {
+                      const isDebit = tx.type === "DEBIT";
+                      const isPending = tx.status === "PENDING";
+                      const isRejected = tx.status === "REJECTED";
+                      return (
+                        <div
+                          key={tx.id}
+                          className="p-3 rounded-2xl bg-white/[0.02] border border-white/10 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-white font-medium truncate">
+                              {isDebit
+                                ? tx.notes || "Desconto em serviço"
+                                : tx.type === "REFUND"
+                                ? "Estorno de cancelamento"
+                                : `Recarga (${tx.paymentMethod})`}
+                            </p>
+                            <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono">
+                              <span className="text-gray-500">
+                                {new Date(tx.createdAt).toLocaleDateString("pt-BR")}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full font-bold uppercase ${
+                                  isPending
+                                    ? "bg-amber-500/20 text-amber-300"
+                                    : isRejected
+                                    ? "bg-rose-500/20 text-rose-300"
+                                    : "bg-emerald-500/15 text-emerald-300"
+                                }`}
+                              >
+                                {isPending ? "Aguardando Gestor" : isRejected ? "Recusado" : "Confirmado"}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                            <span
+                              className={`font-mono font-bold ${
+                                isDebit
+                                  ? "text-rose-400"
+                                  : isRejected
+                                  ? "text-gray-500 line-through"
+                                  : isPending
+                                  ? "text-amber-300"
+                                  : "text-emerald-400"
+                              }`}
+                            >
+                              {isDebit ? "-" : "+"} R$ {Number(tx.amount || 0).toFixed(2).replace(".", ",")}
+                            </span>
+                            {isPending && tx.whatsappUrl && (
+                              <a
+                                href={tx.whatsappUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[10px] font-mono font-bold text-[#25D366] hover:underline inline-flex items-center gap-1"
+                              >
+                                <MessageCircle className="w-3 h-3" /> Avisar WhatsApp
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+
             {/* ── CARD 2: PRÓXIMO HORÁRIO DE SERVIÇO COM FOTO DO BARBEIRO ── */}
             {upcomingApt && (
               <motion.div
@@ -698,6 +890,11 @@ export default function ClientDashboard() {
                             <p className="text-[#DFBA73] font-mono text-sm font-bold">
                               R$ {apt.service?.price}
                             </p>
+                            {Number(apt.walletUsed || 0) > 0 && (
+                              <span className="inline-block text-[10px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full my-0.5">
+                                Saldo usado: - R$ {Number(apt.walletUsed).toFixed(2).replace(".", ",")}
+                              </span>
+                            )}
                             <p className="text-xs text-gray-300 font-mono">
                               {new Date(apt.date).toLocaleDateString("pt-BR")} às {getDisplayTime(apt.date)}
                             </p>
@@ -969,6 +1166,191 @@ export default function ClientDashboard() {
               >
                 Concluir & Fechar
               </button>
+            </motion.div>
+          </CenterModalPortal>
+        )}
+      </AnimatePresence>
+
+      {/* ── MODAL DE ADICIONAR SALDO NA CARTEIRA DO CLIENTE ── */}
+      <AnimatePresence>
+        {isWalletModalOpen && (
+          <CenterModalPortal onBackdropClick={() => setIsWalletModalOpen(false)}>
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative my-auto w-full max-w-lg bg-[#080A0E] border border-emerald-500/40 rounded-3xl p-6 sm:p-8 z-10 shadow-2xl max-h-[calc(100dvh-7.5rem)] overflow-y-auto text-white"
+            >
+              <button
+                type="button"
+                onClick={() => setIsWalletModalOpen(false)}
+                className="absolute top-5 right-5 text-gray-400 hover:text-white p-1.5 rounded-full hover:bg-white/10 cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              {topupSuccess ? (
+                <div className="text-center space-y-5 pt-2">
+                  <div className="w-16 h-16 rounded-full bg-amber-500/15 border-2 border-amber-400 flex items-center justify-center mx-auto text-amber-300">
+                    <Wallet className="w-8 h-8" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/35 font-bold">
+                      Aguardando Confirmação do Gestor
+                    </span>
+                    <h3 className="text-2xl font-serif text-white mt-3">
+                      Solicitação Enviada: R$ {topupSuccess.amount.toFixed(2).replace(".", ",")}
+                    </h3>
+                    <p className="text-xs text-gray-300 font-light mt-1.5 leading-relaxed">
+                      Sua solicitação foi enviada para o painel do gestor <strong className="text-white">Pedro Figueira</strong>. Assim que ele confirmar o recebimento, o saldo cairá imediatamente na sua conta para você descontar nos próximos serviços!
+                    </p>
+                  </div>
+
+                  <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 text-left space-y-2 text-xs font-mono">
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Valor solicitado:</span>
+                      <strong className="text-emerald-300">R$ {topupSuccess.amount.toFixed(2).replace(".", ",")}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Pagamento escolhido:</span>
+                      <strong className="text-[#F5D799]">{topupSuccess.paymentMethod}</strong>
+                    </div>
+                  </div>
+
+                  {topupSuccess.cardInterestWarning && (
+                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 text-amber-200 text-xs text-left flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <span>{topupSuccess.cardInterestWarning}</span>
+                    </div>
+                  )}
+
+                  <div className="p-4 rounded-2xl bg-[#25D366]/10 border border-[#25D366]/40 text-left space-y-3">
+                    <p className="text-xs text-gray-200 leading-relaxed">
+                      Toque abaixo para mandar a mensagem pronta avisando o gestor <strong>Pedro Figueira</strong> no WhatsApp e agilizar a liberação do seu saldo:
+                    </p>
+                    <a
+                      href={topupSuccess.whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full py-3.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white font-bold text-xs uppercase tracking-wider font-mono flex items-center justify-center gap-2 shadow-lg shadow-[#25D366]/20 transition-all"
+                    >
+                      <MessageCircle className="w-4 h-4" /> Avisar Gestor no WhatsApp
+                    </a>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsWalletModalOpen(false)}
+                    className="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-mono uppercase tracking-wider font-bold cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleRequestWalletTopup} className="space-y-5">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-300 font-bold">
+                      Carteira VIP · Pedro Figueira Barbearia
+                    </span>
+                    <h3 className="text-2xl font-serif text-white mt-0.5">Adicionar Saldo na Conta</h3>
+                    <p className="text-xs text-gray-400 font-light mt-1">
+                      Escolha o valor e a forma de pagamento. O crédito é liberado assim que o gestor confirmar no painel.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-mono uppercase text-gray-300 mb-2">
+                      Escolha um valor rápido ou digite outro (R$)
+                    </label>
+                    <div className="grid grid-cols-5 gap-2 mb-3">
+                      {["50", "100", "150", "200", "300"].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setTopupAmount(preset)}
+                          className={`py-2 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
+                            topupAmount === preset
+                              ? "bg-emerald-500 text-black border-emerald-400 shadow"
+                              : "bg-white/[0.03] text-gray-300 border-white/10 hover:border-emerald-500/40"
+                          }`}
+                        >
+                          R$ {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      max="10000"
+                      required
+                      value={topupAmount}
+                      onChange={(e) => setTopupAmount(e.target.value)}
+                      placeholder="Ex: 120.00"
+                      className="w-full bg-[#050608] border border-white/15 focus:border-emerald-400 rounded-xl px-4 py-3 text-white text-base font-mono font-bold outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-mono uppercase text-gray-300 mb-2 flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5 text-[#DFBA73]" /> Forma de Pagamento *
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {["PIX", "Cartão de Crédito", "Cartão de Débito", "Dinheiro"].map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() => setTopupPaymentMethod(method)}
+                          className={`py-2.5 px-3 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
+                            topupPaymentMethod === method
+                              ? "border-[#DFBA73] bg-[#DFBA73]/20 text-[#F5D799]"
+                              : "border-white/10 bg-white/[0.02] text-gray-300 hover:border-white/25"
+                          }`}
+                        >
+                          {method}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/cart[aã]o/i.test(topupPaymentMethod) && (
+                    <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5 leading-relaxed">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block text-amber-100">Aviso sobre possível juros na modalidade Cartão</strong>
+                        <span>
+                          Pagamentos por Cartão de Crédito ou Débito estão sujeitos a possíveis acréscimos/taxas da maquininha, confirmados diretamente com o gestor no WhatsApp.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {topupError && (
+                    <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-200 text-xs font-mono">
+                      {topupError}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-3 pt-2 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setIsWalletModalOpen(false)}
+                      className="px-4 py-3 rounded-xl border border-white/10 text-gray-300 hover:text-white text-xs font-mono uppercase cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingTopup}
+                      className="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-emerald-400 to-emerald-500 text-black font-bold text-xs uppercase tracking-wider font-mono hover:brightness-110 transition-all shadow-lg shadow-emerald-500/20 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSubmittingTopup ? "Registrando..." : "Solicitar e Avisar Gestor"}
+                    </button>
+                  </div>
+                </form>
+              )}
             </motion.div>
           </CenterModalPortal>
         )}

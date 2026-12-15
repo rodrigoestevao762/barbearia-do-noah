@@ -8,6 +8,7 @@ export interface ClientData {
   name: string;
   email: string | null;
   phone: string | null;
+  walletBalance?: number;
   createdAt: string;
   totalAppointments: number;
   lastAppointmentDate?: string | null;
@@ -209,10 +210,18 @@ export default function ClientesClientView({ initialClients }: { initialClients:
                   </div>
                 </div>
 
-                {/* Rodapé com Histórico e Botão de WhatsApp */}
-                <div className="mt-5 pt-3 flex items-center justify-between gap-3">
-                  <div className="text-[11px] font-mono text-gray-400">
-                    <span className="text-white font-bold">{client.totalAppointments}</span> {client.totalAppointments === 1 ? "agendamento" : "agendamentos"}
+                {/* Rodapé com Saldo VIP, Histórico e Botão de WhatsApp */}
+                <div className="mt-5 pt-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 text-[11px] font-mono text-gray-400">
+                    <span>
+                      <span className="text-white font-bold">{client.totalAppointments}</span>{" "}
+                      {client.totalAppointments === 1 ? "agendamento" : "agendamentos"}
+                    </span>
+                    {Number(client.walletBalance || 0) > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">
+                        Saldo: R$ {Number(client.walletBalance || 0).toFixed(2).replace(".", ",")}
+                      </span>
+                    )}
                   </div>
 
                   {waUrl ? (

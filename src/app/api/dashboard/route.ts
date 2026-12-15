@@ -21,6 +21,8 @@ import {
 import { parseBrazilDateTime, getBrazilDateAndTimeString } from '@/lib/timezone';
 import { parseExpenseRecord } from '@/lib/expenses';
 import { getAllStoredProductSales, getStoredProductSalesForDate } from '@/lib/product-sales-store';
+import { buildWeeklySummary, getWeekBoundsBrazil } from '@/lib/weekly-summary';
+import { refundAppointmentWalletIfNeeded } from '@/lib/wallet';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,6 +68,7 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get("date") || getLocalDateString();
+    const weekDateParam = searchParams.get("weekDate") || dateParam;
     const barberFilterParam = searchParams.get("barberId") || "all";
 
     // 1. FLUXO DO CLIENTE
@@ -120,6 +123,7 @@ export async function GET(req: Request) {
           name: clientUser?.name || session?.user?.name || "Cliente VIP",
           email: clientUser?.email || session?.user?.email || "",
           phone: clientUser?.phone || (session?.user as any)?.phone || "",
+          walletBalance: round2(Number(clientUser?.walletBalance || 0)),
         };
 
         return NextResponse.json({
@@ -220,6 +224,48 @@ export async function GET(req: Request) {
       );
     } catch {
       allDayProductSales = getStoredProductSalesForDate(dateParam, null);
+    }
+
+    // 2.2 Carrega gorjetas do dia e solicitações pendentes de saldo (apenas gestor usa no painel)
+    let allDayTips: any[] = [];
+    let walletSummary: {
+      pendingRequests: any[];
+      pendingCount: number;
+      totalPendingAmount: number;
+      totalConfirmedBalances: number;
+    } = {
+      pendingRequests: [],
+      pendingCount: 0,
+      totalPendingAmount: 0,
+      totalConfirmedBalances: 0,
+    };
+
+    try {
+      allDayTips = await prisma.tipEntry.findMany({
+        where: { receivedAt: { gte: startOfDay, lte: endOfDay } },
+        orderBy: { receivedAt: "desc" },
+      });
+    } catch {}
+
+    if (!isEmployee) {
+      try {
+        const [pendingWallet, walletUsers] = await Promise.all([
+          prisma.walletTransaction.findMany({
+            where: { type: "TOPUP", status: "PENDING" },
+            orderBy: { createdAt: "desc" },
+          }),
+          prisma.user.aggregate({
+            where: { role: "CLIENT", id: { not: "balcao-sistema" }, walletBalance: { gt: 0 } },
+            _sum: { walletBalance: true },
+          }),
+        ]);
+        walletSummary = {
+          pendingRequests: pendingWallet,
+          pendingCount: pendingWallet.length,
+          totalPendingAmount: round2(pendingWallet.reduce((a, t) => a + Number(t.amount || 0), 0)),
+          totalConfirmedBalances: round2(Number(walletUsers._sum.walletBalance || 0)),
+        };
+      } catch {}
     }
 
     const memAll = getAllStoredAppointments();
@@ -325,7 +371,8 @@ export async function GET(req: Request) {
     const allCompleted = allDayAppointments.filter((apt) => apt.status === "COMPLETED");
     const totalServicesGross = round2(allCompleted.reduce((acc, apt) => acc + (apt.service?.price || 0), 0));
     const totalProductsGross = round2(allDayProductSales.reduce((acc, s) => acc + Number(s.totalPrice || 0), 0));
-    const totalGrossShop = round2(totalServicesGross + totalProductsGross);
+    const dayTipsTotal = round2(allDayTips.reduce((acc, t) => acc + Number(t.amount || 0), 0));
+    const totalGrossShop = round2(totalServicesGross + totalProductsGross + dayTipsTotal);
     const ownerDayBreakdown = breakdown.find((b) => b.isOwner) || breakdown[0];
     const employeeDayBreakdowns = breakdown.filter((b) => !b.isOwner);
     const totalCommissionsToPay = round2(
@@ -333,87 +380,128 @@ export async function GET(req: Request) {
     );
     const houseNetProfit = round2(
       (ownerDayBreakdown?.revenue || 0) +
+        dayTipsTotal +
         employeeDayBreakdowns.reduce((acc, b) => acc + b.houseShare, 0)
     );
     const ticketMedio = allCompleted.length > 0 ? totalServicesGross / allCompleted.length : 0;
 
-    // 4. CÁLCULO MENSAL COMPLETO + DIA A DIA
+    // 4. CÁLCULO MENSAL + SEMANAL COMPLETO + DIA A DIA
     const monthParam = searchParams.get("month") || dateParam.slice(0, 7);
     const [mYear, mMonth] = monthParam.split("-").map(Number);
     const lastDayOfMonth = new Date(mYear, mMonth, 0).getDate();
     const startOfMonth = new Date(`${monthParam}-01T00:00:00-03:00`);
     const endOfMonth = new Date(`${monthParam}-${String(lastDayOfMonth).padStart(2, "0")}T23:59:59-03:00`);
+    const weekBounds = getWeekBoundsBrazil(weekDateParam);
+    const rangeStart = startOfMonth < weekBounds.startAt ? startOfMonth : weekBounds.startAt;
+    const rangeEnd = endOfMonth > weekBounds.endAt ? endOfMonth : weekBounds.endAt;
 
-    let monthAllApts: any[] = [];
-    let monthExpensesList: ReturnType<typeof parseExpenseRecord>[] = [];
-    let monthProductSales: any[] = [];
+    let rangeAllApts: any[] = [];
+    let rangeExpensesList: ReturnType<typeof parseExpenseRecord>[] = [];
+    let rangeProductSales: any[] = [];
+    let rangeTipsList: any[] = [];
 
     try {
-      const dbMonthApts = await prisma.appointment.findMany({
+      const dbRangeApts = await prisma.appointment.findMany({
         where: {
-          date: { gte: startOfMonth, lte: endOfMonth },
+          date: { gte: rangeStart, lte: rangeEnd },
           status: { in: ["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"] },
         },
-        include: { service: true },
+        include: { service: true, user: { select: { id: true, name: true, phone: true } } },
       });
 
-      const memMonthApts = getAllStoredAppointments().filter((a: any) => {
+      const memRangeApts = getAllStoredAppointments().filter((a: any) => {
         if (!["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"].includes(a.status)) {
           return false;
         }
         const d = new Date(a.date);
-        return d >= startOfMonth && d <= endOfMonth;
+        return d >= rangeStart && d <= rangeEnd;
       });
 
-      const monthMap = new Map<string, any>();
-      (dbMonthApts || []).forEach((a: any) => monthMap.set(a.id, a));
-      (memMonthApts || []).forEach((a: any) => {
-        if (!monthMap.has(a.id)) monthMap.set(a.id, a);
+      const rangeMap = new Map<string, any>();
+      (dbRangeApts || []).forEach((a: any) => rangeMap.set(a.id, a));
+      (memRangeApts || []).forEach((a: any) => {
+        if (!rangeMap.has(a.id)) rangeMap.set(a.id, a);
       });
-      monthAllApts = Array.from(monthMap.values()).filter(
+      rangeAllApts = Array.from(rangeMap.values()).filter(
         (a: any) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir")
       );
 
-      const dbMonthExpenses = await prisma.expense.findMany({
-        where: { date: { gte: startOfMonth, lte: endOfMonth } },
-        orderBy: { date: "desc" },
-      });
-      monthExpensesList = (dbMonthExpenses || []).map(parseExpenseRecord);
+      const [dbRangeExpenses, dbRangeSales, dbRangeTips] = await Promise.all([
+        prisma.expense.findMany({
+          where: { date: { gte: rangeStart, lte: rangeEnd } },
+          orderBy: { date: "desc" },
+        }),
+        prisma.productSale.findMany({
+          where: { soldAt: { gte: rangeStart, lte: rangeEnd } },
+          orderBy: { soldAt: "desc" },
+        }),
+        prisma.tipEntry.findMany({
+          where: { receivedAt: { gte: rangeStart, lte: rangeEnd } },
+          orderBy: { receivedAt: "desc" },
+        }),
+      ]);
 
-      const dbMonthSales = await prisma.productSale.findMany({
-        where: { soldAt: { gte: startOfMonth, lte: endOfMonth } },
-        orderBy: { soldAt: "desc" },
-      });
-      const memMonthSales = getAllStoredProductSales().filter((s) => {
+      rangeExpensesList = (dbRangeExpenses || []).map(parseExpenseRecord);
+      rangeTipsList = dbRangeTips || [];
+
+      const memRangeSales = getAllStoredProductSales().filter((s) => {
         const d = new Date(s.soldAt);
-        return d >= startOfMonth && d <= endOfMonth;
+        return d >= rangeStart && d <= rangeEnd;
       });
       const msMap = new Map<string, any>();
-      (dbMonthSales || []).forEach((s) => msMap.set(s.id, s));
-      memMonthSales.forEach((s) => {
+      (dbRangeSales || []).forEach((s) => msMap.set(s.id, s));
+      memRangeSales.forEach((s) => {
         if (!msMap.has(s.id)) msMap.set(s.id, s);
       });
-      monthProductSales = Array.from(msMap.values()).sort(
+      rangeProductSales = Array.from(msMap.values()).sort(
         (a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime()
       );
     } catch (_) {
-      monthAllApts = getAllStoredAppointments().filter((a: any) => {
+      rangeAllApts = getAllStoredAppointments().filter((a: any) => {
         if (!["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"].includes(a.status)) {
           return false;
         }
         const d = new Date(a.date);
         return (
-          d >= startOfMonth &&
-          d <= endOfMonth &&
+          d >= rangeStart &&
+          d <= rangeEnd &&
           !a.id?.includes("almir") &&
           !a.user?.name?.toLowerCase().includes("almir")
         );
       });
-      monthProductSales = getAllStoredProductSales().filter((s) => {
+      rangeProductSales = getAllStoredProductSales().filter((s) => {
         const d = new Date(s.soldAt);
-        return d >= startOfMonth && d <= endOfMonth;
+        return d >= rangeStart && d <= rangeEnd;
       });
     }
+
+    const monthAllApts = rangeAllApts.filter((a: any) => {
+      const d = new Date(a.date);
+      return d >= startOfMonth && d <= endOfMonth;
+    });
+    const monthExpensesList = rangeExpensesList.filter((e) => {
+      const d = new Date(e.date);
+      return d >= startOfMonth && d <= endOfMonth;
+    });
+    const monthProductSales = rangeProductSales.filter((s) => {
+      const d = new Date(s.soldAt);
+      return d >= startOfMonth && d <= endOfMonth;
+    });
+    const monthTipsList = rangeTipsList.filter((t) => {
+      const d = new Date(t.receivedAt);
+      return d >= startOfMonth && d <= endOfMonth;
+    });
+    const studioMonthTipsTotal = round2(
+      monthTipsList.reduce((acc, t) => acc + Number(t.amount || 0), 0)
+    );
+
+    const weeklySummary = buildWeeklySummary({
+      anchorDateStr: weekDateParam,
+      appointments: rangeAllApts,
+      expenses: rangeExpensesList,
+      productSales: rangeProductSales,
+      tips: rangeTipsList,
+    });
 
     const monthCompletedApts = monthAllApts.filter((a: any) => a.status === "COMPLETED");
     const monthScheduledApts = monthAllApts.filter((a: any) => a.status !== "COMPLETED");
@@ -517,7 +605,7 @@ export async function GET(req: Request) {
     const ownerMonthly = barbersMonthly.find((b) => b.isOwner) || barbersMonthly[0];
     const employeesMonthly = barbersMonthly.filter((b) => !b.isOwner);
 
-    const studioMonthGross = round2(barbersMonthly.reduce((a, b) => a + b.gross, 0));
+    const studioMonthGross = round2(barbersMonthly.reduce((a, b) => a + b.gross, 0) + studioMonthTipsTotal);
     const studioMonthExpected = round2(barbersMonthly.reduce((a, b) => a + b.expected, 0));
     const employeesMonthCommissionTotal = round2(
       employeesMonthly.reduce((a, b) => a + b.commission, 0)
@@ -533,7 +621,7 @@ export async function GET(req: Request) {
     );
 
     const ownerMonthNetProduction = round2(
-      ownerMonthly.gross + employeesMonthHouseShareTotal
+      ownerMonthly.gross + employeesMonthHouseShareTotal + studioMonthTipsTotal
     );
     const ownerMonthExpectedNet = round2(
       ownerMonthly.expected + employeesMonthExpectedHouseShareTotal
@@ -563,6 +651,13 @@ export async function GET(req: Request) {
       salesByDay.get(dStr)!.push(sale);
     });
 
+    const tipsByDay = new Map<string, any[]>();
+    monthTipsList.forEach((tip) => {
+      const dStr = getBrazilDateAndTimeString(tip.receivedAt).date;
+      if (!tipsByDay.has(dStr)) tipsByDay.set(dStr, []);
+      tipsByDay.get(dStr)!.push(tip);
+    });
+
     let accStudioGross = 0;
     let accStudioNet = 0;
     const accBarberGross: Record<string, number> = {};
@@ -581,6 +676,8 @@ export async function GET(req: Request) {
       const dayApts = aptsByDay.get(dateStr) || [];
       const dayExps = expensesByDay.get(dateStr) || [];
       const daySales = salesByDay.get(dateStr) || [];
+      const dayTips = tipsByDay.get(dateStr) || [];
+      const dayTipsAmount = round2(dayTips.reduce((acc, t) => acc + Number(t.amount || 0), 0));
 
       const comp = dayApts.filter((a: any) => a.status === "COMPLETED");
       const sched = dayApts.filter((a: any) => a.status !== "COMPLETED");
@@ -670,8 +767,10 @@ export async function GET(req: Request) {
         };
       }
 
-      const dayStudioNet = round2(dayOwnerProduction - studioOutflows);
-      accStudioGross = round2(accStudioGross + dayStudioGross);
+      const dayStudioGrossFinal = round2(dayStudioGross + dayTipsAmount);
+      const dayOwnerProdFinal = round2(dayOwnerProduction + dayTipsAmount);
+      const dayStudioNet = round2(dayOwnerProdFinal - studioOutflows);
+      accStudioGross = round2(accStudioGross + dayStudioGrossFinal);
       accStudioNet = round2(accStudioNet + dayStudioNet);
 
       const ownerDay = byBarber[OWNER_BARBER_ID];
@@ -682,10 +781,11 @@ export async function GET(req: Request) {
         dayStr: `${dayPadded}/${String(mMonth).padStart(2, "0")}`,
         weekday,
         studio: {
-          gross: dayStudioGross,
+          gross: dayStudioGrossFinal,
           expected: dayStudioExpected,
+          tips: dayTipsAmount,
           employeeCommissions: dayEmployeeCommissions,
-          ownerProduction: dayOwnerProduction,
+          ownerProduction: dayOwnerProdFinal,
           expenses: studioOutflows,
           net: dayStudioNet,
           grossAccumulated: accStudioGross,
@@ -749,6 +849,8 @@ export async function GET(req: Request) {
 
       const myMonthly =
         barbersMonthly.find((b) => b.id === myBarber.id) || barbersMonthly[1];
+      const myWeeklyRaw =
+        weeklySummary.barbersWeekly.find((b) => b.id === myBarber.id) || weeklySummary.barbersWeekly[1];
 
       return NextResponse.json({
         isClient: false,
@@ -778,6 +880,45 @@ export async function GET(req: Request) {
         upcomingAppointments: myUpcoming,
         barberBreakdown: [{ ...myDayRow, houseShare: 0 }],
         barbersList: [myBarber],
+
+        weeklySummary: {
+          weekStart: weeklySummary.weekStart,
+          weekEnd: weeklySummary.weekEnd,
+          shortLabel: weeklySummary.shortLabel,
+          fullLabel: weeklySummary.fullLabel,
+          grossRevenue: myWeeklyRaw.gross,
+          serviceGross: myWeeklyRaw.serviceGross,
+          productGross: myWeeklyRaw.productGross,
+          netProduction: myWeeklyRaw.commission,
+          expenses: myWeeklyRaw.vales,
+          netProfit: myWeeklyRaw.netPayout,
+          completedCount: myWeeklyRaw.completedCount,
+          scheduledCount: myWeeklyRaw.scheduledCount,
+          productSalesCount: myWeeklyRaw.productSalesCount,
+          expensesByCategory: myWeeklyRaw.expensesByCategory,
+          expensesList: myWeeklyRaw.expensesList,
+          servicesDetails: myWeeklyRaw.servicesDetails,
+          productSalesDetails: myWeeklyRaw.productSalesDetails,
+          days: weeklySummary.days.map((d) => {
+            const bDay = d.byBarber[myBarber.id] || {
+              gross: 0,
+              commission: 0,
+              vales: 0,
+              net: 0,
+              completedCount: 0,
+            };
+            return {
+              date: d.date,
+              dayStr: d.dayStr,
+              weekday: d.weekday,
+              gross: bDay.gross,
+              netProduction: bDay.commission,
+              expenses: bDay.vales,
+              net: bDay.net,
+              completedCount: bDay.completedCount,
+            };
+          }),
+        },
 
         monthlySummary: {
           month: monthParam,
@@ -889,15 +1030,21 @@ export async function GET(req: Request) {
               : s.barberId === barberFilterParam
           ),
       productRevenue: totalProductsGross,
+      tipsTotal: dayTipsTotal,
+      dayTipsList: allDayTips,
+      walletSummary,
       upcomingAppointments: displayUpcoming,
       barberBreakdown: breakdown,
       barbersList: BARBERS,
+      weeklySummary,
 
       monthlySummary: {
         month: monthParam,
         daysInMonth: lastDayOfMonth,
         studioGross: studioMonthGross,
         studioExpected: studioMonthExpected,
+        studioTipsTotal: studioMonthTipsTotal,
+        tipsList: monthTipsList,
         ownerExpectedNet: ownerMonthExpectedNet,
         ownerNetProduction: ownerMonthNetProduction,
         studioExpenses: studioMonthExpenses,
@@ -1174,6 +1321,9 @@ export async function PATCH(req: Request) {
           where: { id },
           data: { status },
         });
+        if (status === "CANCELLED") {
+          await refundAppointmentWalletIfNeeded(id, session?.user?.name || "Cancelamento Painel");
+        }
         updateStoredAppointmentStatus(id, status);
         return NextResponse.json({ success: true, appointment: updated });
       } catch (_) {

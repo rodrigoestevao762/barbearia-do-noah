@@ -10,9 +10,13 @@ import { checkDayStatusDB, getDayScheduleDB, getBarberDayScheduleDB } from '@/li
 import { isBarberAvailable } from '@/lib/barber-availability';
 import { sendAppointmentConfirmationEmail, sendNewBookingNotificationToBarber } from '@/lib/resend';
 import { toBusyInterval, hasIntervalConflict, BusyInterval } from '@/lib/scheduling';
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { round2 } from '@/lib/wallet';
 
 export async function POST(req: Request) {
   try {
+    const session = await getServerSession(authOptions);
     const body = await req.json();
     let { 
       serviceId, 
@@ -25,7 +29,9 @@ export async function POST(req: Request) {
       clientPhone, 
       clientPassword, 
       status: reqStatus, 
-      paymentMethod 
+      paymentMethod,
+      useWalletBalance,
+      walletAmountToUse,
     } = body;
 
     const appointmentStatus = reqStatus || (isWalkIn ? "COMPLETED" : "PENDING");
@@ -186,6 +192,8 @@ export async function POST(req: Request) {
     let dbSuccess = false;
     let dbClient: any = null;
     let dbAppointment: any = null;
+    let walletUsed = 0;
+    let effectivePaymentMethod = paymentMethod || "PIX";
 
     try {
       // 4.1 Sincroniza Barbeiro
@@ -277,19 +285,90 @@ export async function POST(req: Request) {
         }
       }
 
-      // 4.4 Cria Agendamento no Banco
-      dbAppointment = await prisma.appointment.create({
-        data: {
-          id: storedAppointment.id,
-          date: appointmentDate,
-          clientName: persistentClient.name,
-          serviceId: finalServiceId,
-          userId: dbClient.id,
-          barberId: assignedBarber.id,
-          status: appointmentStatus,
-        },
+      // 4.4 Verifica se cliente autenticado (ou equipe) optou por descontar saldo confirmado
+      const sessionUser = session?.user as any;
+      const sessionPhone = sessionUser?.phone?.replace(/\D/g, "");
+      const canSpendClientWallet =
+        !isWalkIn &&
+        Boolean(useWalletBalance || Number(walletAmountToUse) > 0) &&
+        Boolean(dbClient) &&
+        Number(dbClient.walletBalance || 0) > 0 &&
+        Boolean(sessionUser) &&
+        (sessionUser.role === "ADMIN" ||
+          sessionUser.role === "BARBER" ||
+          sessionUser.id === dbClient.id ||
+          (sessionUser.email && dbClient.email && sessionUser.email.toLowerCase() === dbClient.email.toLowerCase()) ||
+          (sessionPhone && dbClient.phone && dbClient.phone.replace(/\D/g, "") === sessionPhone));
+
+      const desiredDeduction = canSpendClientWallet
+        ? round2(
+            Math.min(
+              Number(dbClient.walletBalance || 0),
+              matchedService.price,
+              Number(walletAmountToUse) > 0 ? Number(walletAmountToUse) : matchedService.price
+            )
+          )
+        : 0;
+
+      // 4.5 Cria Agendamento e desconta saldo atomicamente no Banco
+      const created = await prisma.$transaction(async (tx) => {
+        let appliedWallet = 0;
+        if (desiredDeduction > 0) {
+          const debited = await tx.user.updateMany({
+            where: { id: dbClient.id, walletBalance: { gte: desiredDeduction } },
+            data: { walletBalance: { decrement: desiredDeduction } },
+          });
+          if (debited.count > 0) {
+            appliedWallet = desiredDeduction;
+          }
+        }
+
+        const payLabel =
+          appliedWallet >= matchedService.price
+            ? "Saldo do Cliente"
+            : appliedWallet > 0
+            ? `Saldo R$ ${appliedWallet.toFixed(2)} + ${paymentMethod || "PIX"}`
+            : paymentMethod || "PIX";
+
+        const apt = await tx.appointment.create({
+          data: {
+            id: storedAppointment.id,
+            date: appointmentDate,
+            clientName: persistentClient.name,
+            serviceId: finalServiceId,
+            userId: dbClient.id,
+            barberId: assignedBarber.id,
+            status: appointmentStatus,
+            walletUsed: appliedWallet,
+            paymentMethod: payLabel,
+          },
+        });
+
+        if (appliedWallet > 0) {
+          await tx.walletTransaction.create({
+            data: {
+              userId: dbClient.id,
+              clientName: persistentClient.name,
+              clientEmail: formattedEmail,
+              clientPhone: cleanPhone || null,
+              type: "DEBIT",
+              amount: appliedWallet,
+              status: "CONFIRMED",
+              paymentMethod: "Saldo do Cliente",
+              appointmentId: apt.id,
+              notes: `Desconto no serviço: ${matchedService.name}`,
+              confirmedBy: "Uso automático no agendamento",
+              confirmedAt: new Date(),
+            },
+          });
+        }
+
+        return { apt, appliedWallet, payLabel };
       });
 
+      dbAppointment = created.apt;
+      walletUsed = created.appliedWallet;
+      effectivePaymentMethod = created.payLabel;
       dbSuccess = true;
     } catch (dbErr) {
       // Postgres indisponível — o fluxo segue protegido pelo store resiliente
@@ -314,7 +393,7 @@ export async function POST(req: Request) {
           serviceDuration: matchedService.duration,
           appointmentDate: displayDate,
           appointmentTime: displayTime,
-          paymentMethod: paymentMethod || "PIX",
+          paymentMethod: effectivePaymentMethod,
           clientEmail: formattedEmail,
           clientPassword: clientPassword || undefined,
         }).catch((err) => console.error("Erro assíncrono envio e-mail cliente:", err));
@@ -332,7 +411,7 @@ export async function POST(req: Request) {
         servicePrice: matchedService.price,
         appointmentDate: displayDate,
         appointmentTime: displayTime,
-        paymentMethod: paymentMethod || "PIX",
+        paymentMethod: effectivePaymentMethod,
       }).catch((err) => console.error("Erro assíncrono envio e-mail barbeiro:", err));
     } catch (emailErr) {
       console.error("Aviso: Falha não-bloqueante no envio de notificações:", emailErr);
@@ -341,8 +420,12 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       message: "Agendamento e conta de cliente VIP criados com sucesso!",
+      walletUsed,
+      paymentMethod: effectivePaymentMethod,
       appointment: {
         ...(dbAppointment || storedAppointment),
+        walletUsed,
+        paymentMethod: effectivePaymentMethod,
         barber: assignedBarber,
         service: matchedService,
       },
@@ -361,9 +444,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: error.message || "Erro ao processar agendamento" }, { status: 500 });
   }
 }
-
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 
 export async function GET(req: Request) {
   try {

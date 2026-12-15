@@ -28,6 +28,7 @@ type FechamentoData = {
   totalRevenue: number;
   totalCommissions: number;
   houseShare: number;
+  tipsTotal?: number;
   commissionRate: number;
   houseRate: number;
   barberRevenues: BarberRevenue[];
@@ -250,7 +251,10 @@ export default function FechamentoPage() {
             </div>
           </div>
           <p className="text-[11px] text-emerald-300/70 font-light">
-            Produção própria de Pedro + parte da casa (50% a 60% conforme serviço).
+            Produção própria de Pedro + parte da casa (50% a 60% conforme serviço)
+            {(data.tipsTotal || 0) > 0
+              ? ` + R$ ${Number(data.tipsTotal).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} gorjetas`
+              : "."}
           </p>
         </motion.div>
       </div>

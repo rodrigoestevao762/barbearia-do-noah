@@ -22,7 +22,8 @@ import {
   ShieldCheck,
   CreditCard,
   Banknote,
-  MessageCircle
+  MessageCircle,
+  Wallet
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import Image from "next/image";
@@ -76,6 +77,9 @@ export default function BookingModal({
   const [clientPhone, setClientPhone] = useState("");
   const [clientPassword, setClientPassword] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<string>("PIX");
+  const [clientWalletBalance, setClientWalletBalance] = useState<number>(0);
+  const [useWalletBalance, setUseWalletBalance] = useState<boolean>(false);
+  const [effectivePaidLabel, setEffectivePaidLabel] = useState<string>("PIX");
   const [isEditingData, setIsEditingData] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
@@ -110,6 +114,19 @@ export default function BookingModal({
       if (effectivePhone) setClientPhone(effectivePhone);
       setClientPassword("");
       setIsEditingData(false);
+
+      if ((session?.user as any)?.role === "CLIENT") {
+        fetch("/api/wallet", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((w) => {
+            if (w && typeof w.balance === "number") {
+              setClientWalletBalance(w.balance);
+            }
+          })
+          .catch(() => {});
+      } else {
+        setClientWalletBalance(0);
+      }
     }
   }, [isOpen, session, initialUserData]);
 
@@ -145,6 +162,7 @@ export default function BookingModal({
       setSelectedTime("");
       setAvailableTimes([]);
       setDayClosedInfo(null);
+      setUseWalletBalance(false);
       setIsSuccess(false);
       setErrorMsg("");
     }
@@ -287,6 +305,11 @@ export default function BookingModal({
 
     const fullDate = `${selectedDate}T${selectedTime}:00-03:00`;
     const finalPassword = clientPassword.trim();
+    const serviceTotal = Number(selectedService.price || 0);
+    const walletDeduction =
+      isLoggedIn && useWalletBalance && clientWalletBalance > 0
+        ? Math.round(Math.min(clientWalletBalance, serviceTotal) * 100) / 100
+        : 0;
 
     try {
       const res = await fetch("/api/appointments", {
@@ -302,6 +325,8 @@ export default function BookingModal({
           clientPhone: cleanPhone,
           clientPassword: finalPassword,
           paymentMethod,
+          useWalletBalance: walletDeduction > 0,
+          walletAmountToUse: walletDeduction,
           isWalkIn: false,
         }),
       });
@@ -310,6 +335,15 @@ export default function BookingModal({
 
       if (!res.ok) {
         throw new Error(data.error || "Não foi possível confirmar o agendamento.");
+      }
+
+      if (data.paymentMethod) {
+        setEffectivePaidLabel(data.paymentMethod);
+      } else {
+        setEffectivePaidLabel(paymentMethod);
+      }
+      if (typeof data.walletUsed === "number" && data.walletUsed > 0) {
+        setClientWalletBalance((prev) => Math.max(0, Math.round((prev - data.walletUsed) * 100) / 100));
       }
 
       setIsSuccess(true);
@@ -371,7 +405,21 @@ export default function BookingModal({
   };
 
   const dateFormatted = selectedDate ? selectedDate.split("-").reverse().join("/") : "";
-  const whatsappMsg = `Olá! Acabei de agendar ${selectedService?.name || "serviço"} (R$ ${selectedService?.price}) na Pedro Figueira Barbearia (Unidade Matriz · Campos Elíseos) com ${selectedBarber?.name || "Pedro Figueira"} para o dia ${dateFormatted} às ${selectedTime}.\n\nMeus dados:\nNome: ${clientName}\nE-mail: ${clientEmail}\nWhatsApp: ${clientPhone}\nForma de Pagamento: ${paymentMethod}\n\nPoderia me confirmar?`;
+  const walletPreviewDeduction =
+    isLoggedIn && useWalletBalance && clientWalletBalance > 0 && selectedService
+      ? Math.round(Math.min(clientWalletBalance, selectedService.price) * 100) / 100
+      : 0;
+  const remainingCashPrice = selectedService
+    ? Math.max(0, Math.round((selectedService.price - walletPreviewDeduction) * 100) / 100)
+    : 0;
+  const whatsappPayDisplay = isSuccess
+    ? effectivePaidLabel
+    : walletPreviewDeduction > 0
+    ? remainingCashPrice === 0
+      ? "Saldo do Cliente (100%)"
+      : `Saldo R$ ${walletPreviewDeduction.toFixed(2)} + ${paymentMethod}`
+    : paymentMethod;
+  const whatsappMsg = `Olá! Acabei de agendar ${selectedService?.name || "serviço"} (R$ ${selectedService?.price}) na Pedro Figueira Barbearia (Unidade Matriz · Campos Elíseos) com ${selectedBarber?.name || "Pedro Figueira"} para o dia ${dateFormatted} às ${selectedTime}.\n\nMeus dados:\nNome: ${clientName}\nE-mail: ${clientEmail}\nWhatsApp: ${clientPhone}\nForma de Pagamento: ${whatsappPayDisplay}\n\nPoderia me confirmar?`;
   const whatsappUrl = `https://wa.me/${selectedBarber?.phone || "5565992378251"}?text=${encodeURIComponent(whatsappMsg)}`;
 
   // CRÍTICO: Se o modal NÃO estiver aberto ou não estiver montado no browser, NÃO RENDERIZA NADA!
@@ -499,7 +547,7 @@ export default function BookingModal({
               </p>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.03] border border-white/10 text-xs font-mono mb-3">
                 <span className="text-gray-400">Pagamento:</span>
-                <strong className="text-[#25D366]">{paymentMethod}</strong>
+                <strong className="text-[#25D366]">{effectivePaidLabel || paymentMethod}</strong>
               </div>
 
               {/* Banner de Redirecionamento Automático para o Painel VIP */}
@@ -1066,36 +1114,89 @@ export default function BookingModal({
                       </div>
                     </div>
 
-                    {/* Forma de Pagamento */}
-                    <div className="pt-2 border-t border-white/5 space-y-2">
-                      <label className="text-xs font-mono uppercase tracking-widest text-[#DFBA73] font-bold flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5" /> Forma de Pagamento na Barbearia *
-                      </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {[
-                          { id: "PIX", label: "PIX" },
-                          { id: "Cartão de Crédito", label: "Crédito" },
-                          { id: "Cartão de Débito", label: "Débito" },
-                          { id: "Dinheiro", label: "Dinheiro" },
-                        ].map((m) => {
-                          const isSelected = paymentMethod === m.id;
-                          return (
-                            <button
-                              type="button"
-                              key={m.id}
-                              onClick={() => setPaymentMethod(m.id)}
-                              className={`py-2 px-3 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                                isSelected
-                                  ? "border-[#DFBA73] bg-[#DFBA73]/20 text-[#F5D799] shadow-md shadow-[#DFBA73]/15 ring-1 ring-[#DFBA73]/50"
-                                  : "border-white/10 text-gray-400 hover:border-white/20 bg-white/[0.02]"
-                              }`}
-                            >
-                              <span>{m.label}</span>
-                            </button>
-                          );
-                        })}
+                    {/* Desconto usando Saldo Confirmado da Carteira VIP */}
+                    {isLoggedIn && clientWalletBalance > 0 && selectedService && (
+                      <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 flex items-center justify-center shrink-0">
+                              <Wallet className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-bold text-white font-mono">
+                                Saldo Disponível: <span className="text-emerald-300">R$ {clientWalletBalance.toFixed(2).replace(".", ",")}</span>
+                              </p>
+                              <p className="text-[11px] text-emerald-200/80">
+                                Desconte neste atendimento automaticamente.
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setUseWalletBalance((v) => !v)}
+                            className={`px-3.5 py-2 rounded-xl text-[11px] font-mono font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+                              useWalletBalance
+                                ? "bg-emerald-500 text-black shadow-lg shadow-emerald-500/25"
+                                : "bg-white/10 text-white hover:bg-emerald-500/25 border border-emerald-500/40"
+                            }`}
+                          >
+                            {useWalletBalance ? "✓ Desconto Ativado" : "Usar Meu Saldo"}
+                          </button>
+                        </div>
+
+                        {useWalletBalance && (
+                          <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                            <span className="text-emerald-300">
+                              Descontado agora: <strong>- R$ {walletPreviewDeduction.toFixed(2).replace(".", ",")}</strong>
+                            </span>
+                            <span className="text-white">
+                              {remainingCashPrice === 0 ? (
+                                <strong className="text-emerald-300">100% quitado pelo saldo</strong>
+                              ) : (
+                                <>Restante na barbearia: <strong className="text-[#F5D799]">R$ {remainingCashPrice.toFixed(2).replace(".", ",")}</strong></>
+                              )}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    )}
+
+                    {/* Forma de Pagamento */}
+                    {(!useWalletBalance || remainingCashPrice > 0) && (
+                      <div className="pt-2 border-t border-white/5 space-y-2">
+                        <label className="text-xs font-mono uppercase tracking-widest text-[#DFBA73] font-bold flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5" />{" "}
+                          {useWalletBalance && walletPreviewDeduction > 0
+                            ? `Forma de Pagamento do Restante (R$ ${remainingCashPrice.toFixed(2).replace(".", ",")}) *`
+                            : "Forma de Pagamento na Barbearia *"}
+                        </label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {[
+                            { id: "PIX", label: "PIX" },
+                            { id: "Cartão de Crédito", label: "Crédito" },
+                            { id: "Cartão de Débito", label: "Débito" },
+                            { id: "Dinheiro", label: "Dinheiro" },
+                          ].map((m) => {
+                            const isSelected = paymentMethod === m.id;
+                            return (
+                              <button
+                                type="button"
+                                key={m.id}
+                                onClick={() => setPaymentMethod(m.id)}
+                                className={`py-2 px-3 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                  isSelected
+                                    ? "border-[#DFBA73] bg-[#DFBA73]/20 text-[#F5D799] shadow-md shadow-[#DFBA73]/15 ring-1 ring-[#DFBA73]/50"
+                                    : "border-white/10 text-gray-400 hover:border-white/20 bg-white/[0.02]"
+                                }`}
+                              >
+                                <span>{m.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Mensagem de Erro se houver */}
                     {errorMsg && (

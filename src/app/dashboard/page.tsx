@@ -37,6 +37,10 @@ import WalkInModal from "@/components/WalkInModal";
 import ExpenseModal from "@/components/ExpenseModal";
 import ProductSaleModal, { PreselectedAppointmentRef } from "@/components/ProductSaleModal";
 import ProductSalesListCard from "@/components/ProductSalesListCard";
+import TipModal from "@/components/TipModal";
+import WalletApprovalSection from "@/components/WalletApprovalSection";
+import WeeklyRepasseSection from "@/components/WeeklyRepasseSection";
+import { getShiftedWeekDateStr } from "@/lib/weekly-summary";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 
 export default function DashboardPage() {
@@ -73,6 +77,12 @@ export default function DashboardPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isProductSaleOpen, setIsProductSaleOpen] = useState(false);
+  const [isTipModalOpen, setIsTipModalOpen] = useState(false);
+  const [homePeriodView, setHomePeriodView] = useState<"monthly" | "weekly">("monthly");
+  const [selectedWeekDate, setSelectedWeekDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
   const [productSaleApt, setProductSaleApt] = useState<PreselectedAppointmentRef | null>(null);
   const [dailyFilter, setDailyFilter] = useState<"all" | "active">("all");
   const [extraServiceApt, setExtraServiceApt] = useState<any | null>(null);
@@ -242,7 +252,7 @@ export default function DashboardPage() {
   const fetchDashboard = async () => {
     try {
       const barberQuery = activeBarberFilter !== "all" ? `&barberId=${activeBarberFilter}` : "";
-      const res = await fetch(`/api/dashboard?date=${selectedDate}${barberQuery}`, {
+      const res = await fetch(`/api/dashboard?date=${selectedDate}&weekDate=${selectedWeekDate}${barberQuery}`, {
         cache: "no-store",
       });
       if (res.ok) {
@@ -258,7 +268,20 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchDashboard();
-  }, [selectedDate, activeBarberFilter]);
+  }, [selectedDate, selectedWeekDate, activeBarberFilter]);
+
+  const handleDeleteTip = async (tipId: string) => {
+    if (!confirm("Remover esta gorjeta dos ganhos da barbearia?")) return;
+    try {
+      const res = await fetch(`/api/tips?id=${encodeURIComponent(tipId)}`, { method: "DELETE" });
+      if (res.ok) {
+        setToastMessage("Gorjeta removida.");
+        fetchDashboard();
+      }
+    } catch {
+      setToastMessage("Erro ao remover gorjeta.");
+    }
+  };
 
   const updateStatus = async (id: string, newStatus: string) => {
     try {
@@ -480,8 +503,31 @@ export default function DashboardPage() {
           >
             <ShoppingBag className="w-4 h-4" /> + Produto / Bebida
           </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsTipModalOpen(true)}
+              className="bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-black border border-emerald-500/40 font-bold px-4 py-2.5 rounded-2xl text-xs uppercase font-mono tracking-wider transition-all flex items-center gap-2 cursor-pointer"
+              title="Lançar gorjeta para os ganhos da barbearia"
+            >
+              <Sparkles className="w-4 h-4" /> + Gorjeta
+            </button>
+          )}
         </div>
       </div>
+
+      {/* ━━━ PENDÊNCIAS DE SALDO VIP DOS CLIENTES (EXCLUSIVO GESTOR) ━━━ */}
+      {isAdmin && (dashboardData?.walletSummary?.pendingRequests?.length || 0) > 0 && (
+        <WalletApprovalSection
+          pendingRequests={dashboardData.walletSummary.pendingRequests}
+          totalConfirmedBalances={dashboardData.walletSummary.totalConfirmedBalances || 0}
+          onProcessed={(msg) => {
+            setToastMessage(msg);
+            fetchDashboard();
+          }}
+        />
+      )}
 
       {/* ━━━ CARD 1: DISPONIBILIDADE & ALMOÇO POR BARBEIRO ━━━ */}
       <div className="bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-2xl relative">
@@ -871,8 +917,56 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ━━━ CONTROLE MENSAL + FATURAMENTO DIA A DIA ━━━ */}
-      {dashboardData?.monthlySummary &&
+      {/* ━━━ CONTROLE MENSAL / REPASSE SEMANAL + FATURAMENTO DIA A DIA ━━━ */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-1 bg-[#080A0E] border border-white/10 rounded-2xl p-1">
+          <button
+            type="button"
+            onClick={() => setHomePeriodView("monthly")}
+            className={`px-4 py-2 rounded-xl text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer ${
+              homePeriodView === "monthly"
+                ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            Controle Mensal
+          </button>
+          <button
+            type="button"
+            onClick={() => setHomePeriodView("weekly")}
+            className={`px-4 py-2 rounded-xl text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer ${
+              homePeriodView === "weekly"
+                ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            Repasses Semanais
+          </button>
+        </div>
+        {isAdmin && (dashboardData?.tipsTotal || 0) > 0 && (
+          <span className="text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-xl">
+            Gorjetas Hoje (Barbearia): + R$ {Number(dashboardData.tipsTotal).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+          </span>
+        )}
+      </div>
+
+      {homePeriodView === "weekly" ? (
+        <WeeklyRepasseSection
+          weekly={dashboardData?.weeklySummary}
+          isAdmin={isAdmin}
+          isEmployee={isEmployee}
+          activeBarberFilter={activeBarberFilter}
+          selectedWeekDate={selectedWeekDate}
+          onShiftWeek={(delta) => setSelectedWeekDate((prev) => getShiftedWeekDateStr(prev, delta))}
+          onSelectTodayWeek={() => setSelectedWeekDate(getBrazilNow().date)}
+          onPickWeekDate={(dStr) => {
+            if (dStr) setSelectedWeekDate(dStr);
+          }}
+          onSelectDayDetail={(dStr) => setSelectedDate(dStr)}
+          onDeleteTip={handleDeleteTip}
+        />
+      ) : (
+        dashboardData?.monthlySummary &&
         (() => {
           const ms = dashboardData.monthlySummary;
           const activeMonth = ms.month || selectedDate.slice(0, 7);
@@ -1346,7 +1440,8 @@ export default function DashboardPage() {
               })()}
             </div>
           );
-        })()}
+        })()
+      )}
 
       {/* VENDAS DE PRODUTOS & BEBIDAS NO MÊS */}
       <ProductSalesListCard
@@ -1691,6 +1786,18 @@ export default function DashboardPage() {
           fetchDashboard();
         }}
       />
+
+      {isAdmin && (
+        <TipModal
+          isOpen={isTipModalOpen}
+          onClose={() => setIsTipModalOpen(false)}
+          selectedDate={selectedDate}
+          onSuccess={(msg) => {
+            setToastMessage(msg);
+            fetchDashboard();
+          }}
+        />
+      )}
 
       <AnimatePresence>
         {cancellingApt && (

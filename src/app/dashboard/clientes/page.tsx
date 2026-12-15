@@ -56,9 +56,12 @@ export default async function ClientesPage() {
             name: dbU.name || 'Cliente VIP',
             email: dbU.email,
             phone: dbU.phone,
+            walletBalance: Number(dbU.walletBalance || 0),
             createdAt: dbU.createdAt ? dbU.createdAt.toISOString() : new Date().toISOString(),
             totalAppointments: 0,
           });
+        } else if (typeof dbU.walletBalance === 'number') {
+          existing.walletBalance = Number(dbU.walletBalance || 0);
         }
       }
     });

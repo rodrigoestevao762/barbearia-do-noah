@@ -9,16 +9,18 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
+  id            String              @id @default(cuid())
   name          String?
-  email         String?   @unique
-  phone         String?   @unique
+  email         String?             @unique
+  phone         String?             @unique
   password      String?
-  role          String    @default("CLIENT")
+  role          String              @default("CLIENT")
+  walletBalance Float               @default(0)
   appointments  Appointment[]
   waitlists     Waitlist[]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  walletEntries WalletTransaction[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 }
 
 model Service {
@@ -45,6 +47,8 @@ model Appointment {
   date          DateTime
   status        String   @default("PENDING") // PENDING, CONFIRMED, COMPLETED, CANCELLED
   clientName    String?  // Nome exibido na agenda para atendimentos de balcão (sem criar registro na tabela User)
+  walletUsed    Float    @default(0)
+  paymentMethod String?
   userId        String
   user          User     @relation(fields: [userId], references: [id])
   serviceId     String
@@ -110,4 +114,41 @@ model ProductSale {
   clientName       String?
   soldAt           DateTime @default(now())
   createdAt        DateTime @default(now())
+}
+
+model WalletTransaction {
+  id                  String    @id @default(cuid())
+  userId              String
+  user                User      @relation(fields: [userId], references: [id])
+  clientName          String
+  clientEmail         String?
+  clientPhone         String?
+  type                String    // "TOPUP" | "DEBIT" | "REFUND"
+  amount              Float
+  status              String    @default("PENDING") // "PENDING" | "CONFIRMED" | "REJECTED"
+  paymentMethod       String    @default("PIX")
+  cardInterestNotice  Boolean   @default(false)
+  appointmentId       String?
+  notes               String?
+  confirmedBy         String?
+  confirmedAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+}
+
+model TipEntry {
+  id            String   @id @default(cuid())
+  amount        Float
+  description   String   @default("Gorjeta recebida na barbearia")
+  paymentMethod String   @default("PIX")
+  barberId      String?
+  appointmentId String?
+  clientName    String?
+  receivedAt    DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@index([receivedAt])
 }

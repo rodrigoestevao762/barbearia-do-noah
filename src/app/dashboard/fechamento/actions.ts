@@ -18,7 +18,12 @@ import { getStoredProductSalesForDate } from "@/lib/product-sales-store";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function computeFechamentoSummary(appointments: any[], rawClosings: any[], productSales: any[] = []) {
+function computeFechamentoSummary(
+  appointments: any[],
+  rawClosings: any[],
+  productSales: any[] = [],
+  tips: any[] = []
+) {
   let totalRevenue = 0;
 
   const barberRevenues = BARBERS.map((barber) => {
@@ -66,6 +71,9 @@ function computeFechamentoSummary(appointments: any[], rawClosings: any[], produ
     };
   });
 
+  const tipsTotal = round2(tips.reduce((acc, t) => acc + Number(t.amount || 0), 0));
+  totalRevenue = round2(totalRevenue + tipsTotal);
+
   const ownerRow = barberRevenues.find((b) => b.isOwner);
   const employeeRows = barberRevenues.filter((b) => !b.isOwner);
 
@@ -74,6 +82,7 @@ function computeFechamentoSummary(appointments: any[], rawClosings: any[], produ
   );
   const houseShare = round2(
     (ownerRow ? ownerRow.total : 0) +
+      tipsTotal +
       employeeRows.reduce((acc, b) => acc + b.houseShare, 0)
   );
 
@@ -86,6 +95,8 @@ function computeFechamentoSummary(appointments: any[], rawClosings: any[], produ
     totalRevenue,
     totalCommissions,
     houseShare,
+    tipsTotal,
+    tipsList: tips,
     commissionRate: GENERAL_BARBER_RATE,
     houseRate: GENERAL_HOUSE_RATE,
     barberRevenues,
@@ -102,6 +113,7 @@ export async function getFechamentoData(dateStr?: string) {
     let appointments: any[] = [];
     let closings: any[] = [];
     let productSales: any[] = [];
+    let tips: any[] = [];
 
     try {
       appointments = await prisma.appointment.findMany({
@@ -120,6 +132,11 @@ export async function getFechamentoData(dateStr?: string) {
       productSales = await prisma.productSale.findMany({
         where: { soldAt: { gte: start, lte: end } },
       });
+
+      tips = await prisma.tipEntry.findMany({
+        where: { receivedAt: { gte: start, lte: end } },
+        orderBy: { receivedAt: "desc" },
+      });
     } catch {
       const storedApts = getAppointmentsForDate(targetDateStr, null);
       appointments = storedApts.filter(
@@ -131,7 +148,7 @@ export async function getFechamentoData(dateStr?: string) {
 
     return {
       success: true as const,
-      data: computeFechamentoSummary(appointments, closings, productSales),
+      data: computeFechamentoSummary(appointments, closings, productSales, tips),
     };
   } catch (error: unknown) {
     console.error("Action error:", error);

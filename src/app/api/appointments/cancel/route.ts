@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { updateStoredAppointment, getStoredAppointmentById } from "@/lib/appointments-store";
+import { refundAppointmentWalletIfNeeded } from "@/lib/wallet";
 
 export async function POST(req: Request) {
   try {
@@ -62,6 +63,7 @@ export async function POST(req: Request) {
           where: { id },
           data: { status: "CANCELLED" },
         });
+        await refundAppointmentWalletIfNeeded(id, session?.user?.name || "Cancelamento Cliente");
       } catch (_) {}
 
       return NextResponse.json({

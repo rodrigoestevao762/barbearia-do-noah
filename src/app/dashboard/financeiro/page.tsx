@@ -21,12 +21,17 @@ import {
   UserPlus,
   ArrowLeft,
   ShoppingBag,
+  Sparkles,
 } from "lucide-react";
 import { BARBERS, OWNER_BARBER_ID, getBarberById, isOwnerBarberId } from "@/lib/barbers";
 import { formatMonthLong, getBrazilNow } from "@/lib/timezone";
+import { getShiftedWeekDateStr } from "@/lib/weekly-summary";
 import WalkInModal from "@/components/WalkInModal";
 import ProductSaleModal from "@/components/ProductSaleModal";
 import ProductSalesListCard from "@/components/ProductSalesListCard";
+import TipModal from "@/components/TipModal";
+import WalletApprovalSection from "@/components/WalletApprovalSection";
+import WeeklyRepasseSection from "@/components/WeeklyRepasseSection";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 import { useSession } from "next-auth/react";
 
@@ -88,10 +93,15 @@ export default function FinanceiroPage() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   });
   const [expenseScopeView, setExpenseScopeView] = useState<"month" | "day">("month");
-  const [viewMode, setViewMode] = useState<"monthly" | "daily">("monthly");
+  const [viewMode, setViewMode] = useState<"monthly" | "weekly" | "daily">("monthly");
+  const [selectedWeekDate, setSelectedWeekDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
   const [dailyFilter, setDailyFilter] = useState<"all" | "active">("all");
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
   const [isProductSaleModalOpen, setIsProductSaleModalOpen] = useState(false);
+  const [isTipModalOpen, setIsTipModalOpen] = useState(false);
 
   // Financial stats from API
   const [dashboardData, setDashboardData] = useState<any>(null);
@@ -126,13 +136,13 @@ export default function FinanceiroPage() {
     }
   }, [toastMessage]);
 
-  // Carrega dados da API do Dashboard (Dia + Mês) e Despesas do PostgreSQL
-  const loadFinanceData = async (dateStr: string, monthStr: string) => {
+  // Carrega dados da API do Dashboard (Dia + Semana + Mês) e Despesas do PostgreSQL
+  const loadFinanceData = async (dateStr: string, monthStr: string, weekStr: string = selectedWeekDate) => {
     setLoading(true);
     try {
       const barberParam = isEmployee ? resolvedBarberId : (activeTab !== "all" ? activeTab : "all");
       const [dashRes, expRes] = await Promise.all([
-        fetch(`/api/dashboard?date=${dateStr}&month=${monthStr}&barberId=${barberParam}`, { cache: "no-store" }),
+        fetch(`/api/dashboard?date=${dateStr}&month=${monthStr}&weekDate=${weekStr}&barberId=${barberParam}`, { cache: "no-store" }),
         fetch(`/api/expenses?month=${monthStr}`, { cache: "no-store" }),
       ]);
 
@@ -163,8 +173,21 @@ export default function FinanceiroPage() {
   };
 
   useEffect(() => {
-    loadFinanceData(selectedDate, selectedMonth);
-  }, [selectedDate, selectedMonth, activeTab, isEmployee, resolvedBarberId]);
+    loadFinanceData(selectedDate, selectedMonth, selectedWeekDate);
+  }, [selectedDate, selectedMonth, selectedWeekDate, activeTab, isEmployee, resolvedBarberId]);
+
+  const handleDeleteTip = async (tipId: string) => {
+    if (!confirm("Remover esta gorjeta dos ganhos da barbearia?")) return;
+    try {
+      const res = await fetch(`/api/tips?id=${encodeURIComponent(tipId)}`, { method: "DELETE" });
+      if (res.ok) {
+        setToastMessage("Gorjeta removida.");
+        loadFinanceData(selectedDate, selectedMonth, selectedWeekDate);
+      }
+    } catch {
+      setToastMessage("Erro ao remover gorjeta.");
+    }
+  };
 
   // Adicionar saída / despesa / vale no PostgreSQL
   const handleAddExpense = async (e: React.FormEvent) => {
@@ -496,9 +519,9 @@ export default function FinanceiroPage() {
           </p>
         </div>
 
-        {/* Controles: MENSAL / DIÁRIO + Mês/Dia + Cliente Balcão + Lançar Despesa */}
+        {/* Controles: MENSAL / SEMANAL / DIÁRIO + Mês/Dia + Cliente Balcão + Lançar Despesa */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Toggle MENSAL | DIÁRIO */}
+          {/* Toggle MENSAL | SEMANAL | DIÁRIO */}
           <div className="flex items-center bg-[#080A0E] border border-white/10 rounded-2xl p-1 shadow-inner">
             <button
               type="button"
@@ -506,7 +529,7 @@ export default function FinanceiroPage() {
                 setViewMode("monthly");
                 setExpenseScopeView("month");
               }}
-              className={`px-4 py-2 rounded-xl text-xs font-mono uppercase font-bold tracking-wider transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-mono uppercase font-bold tracking-wider transition-all cursor-pointer ${
                 viewMode === "monthly"
                   ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
                   : "text-gray-400 hover:text-white"
@@ -517,10 +540,24 @@ export default function FinanceiroPage() {
             <button
               type="button"
               onClick={() => {
+                setViewMode("weekly");
+                setExpenseScopeView("month");
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-mono uppercase font-bold tracking-wider transition-all cursor-pointer ${
+                viewMode === "weekly"
+                  ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
+                  : "text-gray-400 hover:text-white"
+              }`}
+            >
+              SEMANAL
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 setViewMode("daily");
                 setExpenseScopeView("day");
               }}
-              className={`px-4 py-2 rounded-xl text-xs font-mono uppercase font-bold tracking-wider transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-mono uppercase font-bold tracking-wider transition-all cursor-pointer ${
                 viewMode === "daily"
                   ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-md shadow-[#DFBA73]/25"
                   : "text-gray-400 hover:text-white"
@@ -545,7 +582,7 @@ export default function FinanceiroPage() {
                 className="bg-transparent text-white text-xs font-mono outline-none cursor-pointer [&::-webkit-calendar-picker-indicator]:invert"
               />
             </div>
-          ) : (
+          ) : viewMode === "daily" ? (
             <div className="flex items-center gap-2 bg-[#080A0E] border border-[#DFBA73]/30 rounded-2xl px-4 py-2.5 shadow-inner">
               <Calendar className="w-3.5 h-3.5 text-[#DFBA73]" />
               <input
@@ -558,7 +595,7 @@ export default function FinanceiroPage() {
                 className="bg-transparent text-white text-xs font-mono outline-none cursor-pointer [&::-webkit-calendar-picker-indicator]:invert"
               />
             </div>
-          )}
+          ) : null}
 
           <button
             type="button"
@@ -594,6 +631,18 @@ export default function FinanceiroPage() {
             <TrendingDown className="w-3.5 h-3.5" />
             <span>{isAdmin ? "LANÇAR DESPESA" : "LANÇAR VALE"}</span>
           </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsTipModalOpen(true)}
+              className="px-4 py-2.5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-black border border-emerald-500/40 font-mono text-xs uppercase font-bold tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              title="Registrar gorjeta recebida para os ganhos da barbearia"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>+ GORJETA</span>
+            </button>
+          )}
 
           {isAdmin && (
             <button
@@ -649,8 +698,40 @@ export default function FinanceiroPage() {
         </div>
       )}
 
-      {/* ━━━ MODO MENSAL: FECHAMENTO PARCIAL + GASTOS POR CATEGORIA + FATURAMENTO DIA A DIA ━━━ */}
-      {viewMode === "monthly" ? (
+      {/* CONFIRMAÇÃO DE SALDO DE CLIENTES VIP (APENAS GESTOR QUANDO HOUVER PENDÊNCIAS) */}
+      {isAdmin && (dashboardData?.walletSummary?.pendingRequests?.length || 0) > 0 && (
+        <WalletApprovalSection
+          pendingRequests={dashboardData.walletSummary.pendingRequests}
+          totalConfirmedBalances={dashboardData.walletSummary.totalConfirmedBalances || 0}
+          onProcessed={(msg) => {
+            setToastMessage(msg);
+            loadFinanceData(selectedDate, selectedMonth, selectedWeekDate);
+          }}
+        />
+      )}
+
+      {/* ━━━ MODO MENSAL | SEMANAL | DIÁRIO ━━━ */}
+      {viewMode === "weekly" ? (
+        <WeeklyRepasseSection
+          weekly={dashboardData?.weeklySummary}
+          isAdmin={isAdmin}
+          isEmployee={isEmployee}
+          activeBarberFilter={activeTab}
+          selectedWeekDate={selectedWeekDate}
+          onShiftWeek={(delta) => setSelectedWeekDate((prev) => getShiftedWeekDateStr(prev, delta))}
+          onSelectTodayWeek={() => setSelectedWeekDate(getBrazilNow().date)}
+          onPickWeekDate={(dStr) => {
+            if (dStr) setSelectedWeekDate(dStr);
+          }}
+          onSelectDayDetail={(dStr) => {
+            setSelectedDate(dStr);
+            setSelectedMonth(dStr.slice(0, 7));
+            setViewMode("daily");
+            setExpenseScopeView("day");
+          }}
+          onDeleteTip={handleDeleteTip}
+        />
+      ) : viewMode === "monthly" ? (
         <div className="space-y-8">
           {/* FECHAMENTO PARCIAL / MENSAL */}
           <div className="bg-gradient-to-br from-[#0B0E14] via-[#080A0E] to-[#050608] border border-[#DFBA73]/30 rounded-3xl p-6 md:p-8 space-y-6 shadow-2xl relative overflow-hidden">
@@ -1660,9 +1741,20 @@ export default function FinanceiroPage() {
         dayAppointments={dashboardData?.appointments || []}
         onSuccess={(msg) => {
           setToastMessage(msg);
-          loadFinanceData(selectedDate, selectedMonth);
+          loadFinanceData(selectedDate, selectedMonth, selectedWeekDate);
         }}
       />
+      {isAdmin && (
+        <TipModal
+          isOpen={isTipModalOpen}
+          onClose={() => setIsTipModalOpen(false)}
+          selectedDate={selectedDate}
+          onSuccess={(msg) => {
+            setToastMessage(msg);
+            loadFinanceData(selectedDate, selectedMonth, selectedWeekDate);
+          }}
+        />
+      )}
     </motion.div>
   );
 }
