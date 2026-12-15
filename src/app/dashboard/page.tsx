@@ -436,8 +436,8 @@ export default function DashboardPage() {
             <span className="text-[10px] bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 font-mono shadow-lg shadow-[#DFBA73]/20">
               <Shield className="w-3.5 h-3.5" />{" "}
               {isAdmin
-                ? "GESTOR (UNIDADE MATRIZ) · 48% GERAL · 40% QUÍMICA"
-                : "BARBEIRO DA EQUIPE · 48% GERAL · 40% QUÍMICA"}
+                ? "GESTOR (UNIDADE MATRIZ) · COMISSÃO 40% A 50% POR SERVIÇO"
+                : "BARBEIRO DA EQUIPE · COMISSÃO 40% A 50% POR SERVIÇO"}
             </span>
           </div>
 
@@ -448,7 +448,7 @@ export default function DashboardPage() {
           <p className="text-xs text-gray-400 mt-1 font-light">
             {isAdmin
               ? "Pedro Figueira Barbearia · Controle de caixa, agenda e comissões dos 6 barbeiros da Matriz."
-              : "Acompanhe seus horários, clientes atendidos e suas comissões (48% geral · 40% coloração/química)."}
+              : "Acompanhe seus horários, clientes atendidos e suas comissões (40% a 50% por serviço)."}
           </p>
         </div>
 
@@ -527,7 +527,7 @@ export default function DashboardPage() {
               )}
 
               <span className="text-[10px] uppercase font-bold tracking-widest text-[#F5D799] bg-[#DFBA73]/20 border border-[#DFBA73]/30 px-2.5 py-0.5 rounded-full font-mono">
-                {isControlledEmployee ? "Barbeiro · 48% Geral / 40% Química" : "Gestor Matriz · Pedro Figueira"}
+                {isControlledEmployee ? "Barbeiro · 40% a 50% por serviço" : "Gestor Matriz · Pedro Figueira"}
               </span>
 
               <span
@@ -767,7 +767,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-2 border-b border-white/10 pb-4">
           <div className="px-5 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold bg-[#DFBA73]/20 border border-[#DFBA73]/40 text-[#F5D799] flex items-center gap-2">
             <span>✂️</span>
-            <span>{currentUserBarber.name.toUpperCase()} (MINHA PRODUÇÃO · 48% GERAL / 40% QUÍMICA)</span>
+            <span>{currentUserBarber.name.toUpperCase()} (MINHA PRODUÇÃO · 40% A 50% POR SERVIÇO)</span>
           </div>
         </div>
       )}
@@ -822,8 +822,8 @@ export default function DashboardPage() {
             {isAdmin
               ? selectedBarberRow?.isOwner
                 ? "Gestor Pedro Figueira (produção própria integral)."
-                : "48% geral · 40% em coloração e química."
-              : "Sua comissão a receber (48% geral · 40% química)."}
+                : "40% a 50% conforme tabela oficial de cada serviço."
+              : "Sua comissão a receber (40% a 50% por serviço)."}
           </p>
         </div>
 
@@ -843,7 +843,7 @@ export default function DashboardPage() {
               </div>
             </div>
             <p className="text-xs text-gray-400 mt-4 pt-3 border-t border-white/10 font-light">
-              Produção do Gestor + parte da casa (52% geral / 60% química).
+              Produção do Gestor + parte da casa (50% a 60% conforme serviço).
             </p>
           </div>
         )}
@@ -900,7 +900,7 @@ export default function DashboardPage() {
             mNetProfit = ms.netProfit ?? 0;
             mExpected = ms.expectedNetRevenue ?? ms.expectedRevenue ?? 0;
             mCompletedCount = ms.completedCount ?? 0;
-            mModelSubtitle = `${currentUserBarber.name} · 48% serviços gerais e 40% coloração/química`;
+            mModelSubtitle = `${currentUserBarber.name} · Comissão oficial de 40% a 50% por serviço`;
           } else if (activeMonthlyBarber) {
             if (activeMonthlyBarber.isOwner) {
               mGross = activeMonthlyBarber.gross ?? 0;
@@ -917,7 +917,7 @@ export default function DashboardPage() {
               mNetProfit = activeMonthlyBarber.netProfit ?? 0;
               mExpected = activeMonthlyBarber.expectedCommission ?? 0;
               mCompletedCount = activeMonthlyBarber.completedCount ?? 0;
-              mModelSubtitle = `${activeMonthlyBarber.name} · Comissão (48% geral / 40% química) e Vales`;
+              mModelSubtitle = `${activeMonthlyBarber.name} · Comissão (40% a 50% / serviço) e Vales`;
             }
           } else {
             mGross = ms.studioGross ?? 0;
@@ -926,7 +926,7 @@ export default function DashboardPage() {
             mNetProfit = ms.studioNetProfit ?? 0;
             mExpected = ms.studioExpected ?? 0;
             mCompletedCount = ms.totalCompletedCount ?? 0;
-            mModelSubtitle = "Unidade Matriz · 48% serviços gerais · 40% coloração/química · 6 Barbeiros";
+            mModelSubtitle = "Unidade Matriz · Comissões de 40% a 50% por serviço · 6 Barbeiros";
           }
 
           const isSelectedEmployee =
@@ -1369,7 +1369,7 @@ export default function DashboardPage() {
       {isAdmin && (
         <div className="space-y-4">
           <h3 className="text-xl font-serif text-white flex items-center gap-2">
-            <span>👥</span> Rendimento e Comissões por Barbeiro (48% Geral · 40% Química)
+            <span>👥</span> Rendimento e Comissões por Barbeiro (40% a 50% por Serviço)
           </h3>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1407,7 +1407,7 @@ export default function DashboardPage() {
                               : "bg-amber-500/20 border border-amber-500/40 text-amber-300"
                           }`}
                         >
-                          {isOwner ? "GESTOR · 100%" : "48% / 40%"}
+                          {isOwner ? "GESTOR · 100%" : "40% - 50%"}
                         </span>
                       </div>
                       <p className="text-xs text-gray-400 mt-0.5 font-light">

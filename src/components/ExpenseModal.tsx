@@ -112,7 +112,7 @@ export default function ExpenseModal({
             <p className="text-xs text-gray-400 font-light mb-6">
               {isAdmin
                 ? "Lançamento imediato de despesa fixa, insumo, vale ou custo operacional no caixa do mês."
-                : "Lançamento individual descontado diretamente das suas comissões (48% geral · 40% química)."}
+                : "Lançamento individual descontado diretamente das suas comissões (40% a 50% por serviço)."}
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4">

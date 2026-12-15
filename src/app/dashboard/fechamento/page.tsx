@@ -147,7 +147,7 @@ export default function FechamentoPage() {
             Fechamento de <span className="text-[#F5D799] italic">Caixa</span>
           </h2>
           <p className="text-xs text-gray-400 mt-1 font-light">
-            Conferência final da Unidade Matriz · Equipe 48% serviços gerais e 40% coloração/química.
+            Conferência final da Unidade Matriz · Repasse oficial da equipe de 40% a 50% por serviço.
           </p>
         </div>
 
@@ -226,7 +226,7 @@ export default function FechamentoPage() {
             </div>
           </div>
           <p className="text-[11px] text-[#DFBA73]/70 font-light">
-            48% serviços gerais · 40% coloração e química para os 5 barbeiros.
+            Comissão variável por serviço (40% a 50%) para os 5 barbeiros.
           </p>
         </motion.div>
 
@@ -250,7 +250,7 @@ export default function FechamentoPage() {
             </div>
           </div>
           <p className="text-[11px] text-emerald-300/70 font-light">
-            Produção própria de Pedro + parte da casa (52% geral / 60% química).
+            Produção própria de Pedro + parte da casa (50% a 60% conforme serviço).
           </p>
         </motion.div>
       </div>
@@ -297,7 +297,7 @@ export default function FechamentoPage() {
                         </span>
                       ) : (
                         <span className="text-[10px] uppercase font-bold font-mono tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300">
-                          48% GERAL · 40% QUÍMICA
+                          40% A 50% POR SERVIÇO
                         </span>
                       )}
                     </div>

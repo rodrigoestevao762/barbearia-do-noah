@@ -15,8 +15,8 @@ export default function SettingsPage() {
             </h3>
             <p className="text-gray-300 text-sm">
               Tabela completa de serviços da Pedro Figueira Barbearia (Unidade Matriz) com repasse oficial:
-              <strong className="text-white"> 48% barbeiro / 52% casa</strong> nos serviços gerais e{" "}
-              <strong className="text-[#F5D799]">40% barbeiro / 60% casa</strong> em coloração e química (luzes, selagem, relaxamento, descoloração).
+              <strong className="text-white"> 40% a 50% por serviço</strong> (50% Barba, Escova, Combos selecionados e Mão de Obra Coloração · 48% Cortes e Estética · 45% Selagem e Relaxamento ·{" "}
+              <strong className="text-[#F5D799]">40%</strong> Hidratação, Coloração, Luzes e Descoloração).
             </p>
             <button className="px-6 py-3 bg-white/10 text-white rounded-lg opacity-50 cursor-not-allowed font-mono text-xs uppercase tracking-wider">
               6 Barbeiros & Comissões 100% Ativas

@@ -20,7 +20,7 @@ export function ExtraServiceModal({
   onClose,
   onSuccess,
 }: ExtraServiceModalProps) {
-  const [selectedExtraServiceId, setSelectedExtraServiceId] = useState<string>("sobrancelha");
+  const [selectedExtraServiceId, setSelectedExtraServiceId] = useState<string>("sobrancelha-navalha");
   const [isSaving, setIsSaving] = useState(false);
 
   const handleConfirm = async () => {

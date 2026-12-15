@@ -471,7 +471,7 @@ export default function FinanceiroPage() {
         <div>
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <span className="text-[10px] bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 font-mono shadow-lg shadow-[#DFBA73]/20">
-              <Shield className="w-3 h-3" /> {isAdmin ? "GESTÃO GERAL UNIDADE MATRIZ • 48% GERAL / 40% QUÍMICA" : "BARBEIRO MATRIZ • 48% GERAL / 40% QUÍMICA"}
+              <Shield className="w-3 h-3" /> {isAdmin ? "GESTÃO GERAL UNIDADE MATRIZ • 40% A 50% / SERVIÇO" : "BARBEIRO MATRIZ • 40% A 50% / SERVIÇO"}
             </span>
           </div>
 
@@ -487,12 +487,12 @@ export default function FinanceiroPage() {
             )}
           </h2>
           <p className="text-sm text-[#F5D799] font-medium mt-1">
-            {isAdmin ? "Produção Bruta, Despesas & Lucro Líquido" : "Minha Produção, Vales & Comissão Líquida (48% / 40%)"}
+            {isAdmin ? "Produção Bruta, Despesas & Lucro Líquido" : "Minha Produção, Vales & Comissão Líquida (40% - 50%)"}
           </p>
           <p className="text-gray-400 mt-0.5 text-xs font-light">
             {isAdmin
               ? "Controle completo de faturamento bruto, despesas e lucro líquido mensal e diário da Unidade Matriz."
-              : "Controle completo da sua produção bruta, comissão de 48% geral / 40% química, vales e saldo líquido mensal e diário."}
+              : "Controle completo da sua produção bruta, comissão oficial (40% a 50% por serviço), vales e saldo líquido mensal e diário."}
           </p>
         </div>
 
@@ -635,7 +635,7 @@ export default function FinanceiroPage() {
             >
               <span>✂️</span>
               <span>
-                {barber.name.split(" ")[0].toUpperCase()} {barber.isOwner ? "(GESTOR)" : "(48%/40%)"}
+                {barber.name.split(" ")[0].toUpperCase()} {barber.isOwner ? "(GESTOR)" : "(40%-50%)"}
               </span>
             </button>
           ))}
@@ -644,7 +644,7 @@ export default function FinanceiroPage() {
         <div className="flex items-center gap-2 border-b border-white/10 pb-4">
           <div className="px-5 py-2.5 rounded-2xl font-mono text-xs uppercase tracking-wider font-bold bg-[#DFBA73]/20 border border-[#DFBA73]/40 text-[#F5D799] flex items-center gap-2">
             <span>✂️</span>
-            <span>{currentUserBarber.name.toUpperCase()} (MEU CAIXA · 48% GERAL / 40% QUÍMICA)</span>
+            <span>{currentUserBarber.name.toUpperCase()} (MEU CAIXA · 40% A 50% / SERVIÇO)</span>
           </div>
         </div>
       )}
@@ -676,10 +676,10 @@ export default function FinanceiroPage() {
                   </h3>
                   <p className="text-xs text-gray-400 font-light mt-0.5">
                     {isEmployeeTab
-                      ? `${activeTabBarber.name} (48% Geral · 40% Química) • Controle de Produção e Vales`
+                      ? `${activeTabBarber.name} (40% a 50% por serviço) • Controle de Produção e Vales`
                       : activeTab === OWNER_BARBER_ID
-                      ? `${activeTabBarber.name} (Gestor · próprios + parte da casa 52%/60%) • Produção e Custos`
-                      : "Unidade Matriz Pedro Figueira • 6 Barbeiros • 48% Geral / 40% Química"}
+                      ? `${activeTabBarber.name} (Gestor · próprios + parte da casa 50% a 60%) • Produção e Custos`
+                      : "Unidade Matriz Pedro Figueira • 6 Barbeiros • 40% a 50% por serviço"}
                   </p>
                 </div>
               </div>
@@ -708,8 +708,8 @@ export default function FinanceiroPage() {
                 </p>
                 <p className="text-xs text-gray-400 mt-2 pt-2 border-t border-white/5 font-light">
                   {isEmployeeTab
-                    ? `Sua parte líquida (48% geral / 40% química): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
-                    : `Produção Gestor Pedro (próprios + 52%/60%): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
+                    ? `Sua parte líquida (40% a 50% / serviço): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`
+                    : `Produção Gestor Pedro (próprios + 50%-60%): R$ ${monthNetProd.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
                 </p>
               </div>
 
@@ -754,7 +754,7 @@ export default function FinanceiroPage() {
                   }`}
                 >
                   {isEmployeeTab
-                    ? "Comissão (48% / 40%) já descontando os seus vales do mês."
+                    ? "Comissão (40% a 50% / serviço) já descontando os seus vales do mês."
                     : "Lucro líquido da barbearia após despesas e repasses."}
                 </p>
               </div>
@@ -803,7 +803,7 @@ export default function FinanceiroPage() {
                     >
                       <div>
                         <p className="text-[10px] font-mono uppercase tracking-widest text-amber-300 font-bold">
-                          {bm.name.toUpperCase()} (48% / 40% · MÊS)
+                          {bm.name.toUpperCase()} (40%-50% · MÊS)
                         </p>
                         <p className="text-xs text-gray-400 mt-1">
                           Bruto:{" "}
@@ -1062,12 +1062,12 @@ export default function FinanceiroPage() {
               </p>
             </div>
 
-            {/* Card 2: Comissão Barbeiro (48% Geral / 40% Química) */}
+            {/* Card 2: Comissão Barbeiro (40% a 50% por serviço) */}
             <div className="p-6 rounded-3xl bg-[#080A0E] border border-[#DFBA73]/30 hover:border-[#DFBA73]/50 transition-all relative overflow-hidden group shadow-xl">
               <div className="absolute -right-4 -top-4 w-24 h-24 bg-[#DFBA73]/10 rounded-full blur-2xl group-hover:bg-[#DFBA73]/15 transition-colors" />
               <div className="flex items-center justify-between mb-4 relative z-10">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-[#F5D799] font-bold">
-                  {isAdmin ? "COMISSÃO EQUIPE (48% / 40%)" : "MINHA COMISSÃO (48% / 40%)"}
+                  {isAdmin ? "COMISSÃO EQUIPE (40% - 50%)" : "MINHA COMISSÃO (40% - 50%)"}
                 </span>
                 <div className="w-9 h-9 rounded-xl bg-[#DFBA73]/15 border border-[#DFBA73]/30 flex items-center justify-center text-[#F5D799]">
                   <Scissors className="w-4 h-4" />
@@ -1079,9 +1079,9 @@ export default function FinanceiroPage() {
               <p className="text-xs text-[#DFBA73]/80 font-light relative z-10">
                 {isAdmin
                   ? activeTab === "all"
-                    ? "Comissão a pagar aos 5 barbeiros (48% geral · 40% química)."
-                    : "Comissão líquida do profissional (48% geral · 40% química)."
-                  : "Sua comissão líquida a receber (48% geral · 40% química)."}
+                    ? "Comissão a pagar aos 5 barbeiros (40% a 50% por serviço)."
+                    : "Comissão líquida do profissional (40% a 50% por serviço)."
+                  : "Sua comissão líquida a receber (40% a 50% por serviço)."}
               </p>
             </div>
 
@@ -1101,7 +1101,7 @@ export default function FinanceiroPage() {
                   R$ {displayAdmin.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                 </h3>
                 <p className="text-xs text-emerald-300/70 font-light relative z-10">
-                  Retenção da Matriz: 100% da cadeira do Pedro + 52%/60% da equipe.
+                  Retenção da Matriz: 100% da cadeira do Pedro + 50% a 60% da equipe.
                 </p>
               </div>
             ) : (
@@ -1164,8 +1164,8 @@ export default function FinanceiroPage() {
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-[#F5D799] bg-[#DFBA73]/15 border border-[#DFBA73]/30 px-2.5 py-0.5 rounded-full font-bold">
                     {isEmployeeTab
-                      ? "Comissão • 48% Geral / 40% Química"
-                      : "Gestor Unidade Matriz • 100% / 52% / 60%"}
+                      ? "Comissão • 40% a 50% por serviço"
+                      : "Gestor Unidade Matriz • 100% / 50%-60%"}
                   </span>
                   <span className="text-[10px] font-mono text-gray-400 uppercase tracking-widest">
                     Data {selectedDate.split("-").reverse().join("/")}
@@ -1182,8 +1182,8 @@ export default function FinanceiroPage() {
                 </h3>
                 <p className="text-sm text-gray-400 mt-1 max-w-md font-light">
                   {isEmployeeTab
-                    ? "Comissão (48% geral / 40% química) nesta data já descontando os vales retirados no dia."
-                    : "Produção própria do Gestor Pedro + parte da casa (52%/60%) da equipe na data selecionada, descontando saídas do dia."}
+                    ? "Comissão (40% a 50% / serviço) nesta data já descontando os vales retirados no dia."
+                    : "Produção própria do Gestor Pedro + parte da casa (50% a 60% conforme serviço) na data selecionada, descontando saídas do dia."}
                 </p>
               </div>
             </div>
@@ -1370,7 +1370,7 @@ export default function FinanceiroPage() {
                             ? "bg-[#DFBA73]/20 border border-[#DFBA73]/40 text-[#F5D799]"
                             : "bg-amber-500/20 border border-amber-500/40 text-amber-300"
                         }`}>
-                          {barber.isOwner ? "GESTOR · 100%" : "48% GERAL · 40% QUÍMICA"}
+                          {barber.isOwner ? "GESTOR · 100%" : "40% A 50% / SERVIÇO"}
                         </span>
                       </div>
                       <p className="text-xs text-gray-400 mt-0.5 font-light">
@@ -1390,12 +1390,12 @@ export default function FinanceiroPage() {
                         </h5>
                       ) : (
                         <h5 className="text-xl font-serif text-[#DFBA73] font-bold mt-0.5">
-                          Comissão (48%/40%): R$ {barber.commission.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          Comissão (40%-50%): R$ {barber.commission.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                         </h5>
                       )}
                       {!barber.isOwner && isAdmin && (
                         <p className="text-[11px] text-emerald-400 font-mono mt-0.5">
-                          Repasse Casa Pedro (52%/60%): + R$ {barber.houseShare.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          Repasse Casa Pedro (50%-60%): + R$ {barber.houseShare.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                         </p>
                       )}
                     </div>

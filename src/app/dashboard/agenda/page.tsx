@@ -936,7 +936,7 @@ export default function AgendaPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <h5 className="text-sm font-serif font-bold text-white">Pausa para Almoço</h5>
                   <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#DFBA73]/20 text-[#F5D799] border border-[#DFBA73]/30">
-                    {currentControlledBarber.name.toUpperCase()} {currentControlledBarber.isOwner ? "(GESTOR · 100%)" : "(48% GERAL · 40% QUÍMICA)"}
+                    {currentControlledBarber.name.toUpperCase()} {currentControlledBarber.isOwner ? "(GESTOR · 100%)" : "(40% A 50% / SERVIÇO)"}
                   </span>
                   <span className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded ${lunchBreak ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" : "bg-white/5 text-gray-400"}`}>
                     {lunchBreak ? `PAUSA: ${lunchBreak}` : "SEM PAUSA CONFIGURADA"}
@@ -1374,7 +1374,7 @@ export default function AgendaPage() {
                     >
                       {BARBERS.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.name} {b.isOwner ? "(Gestor)" : "(48% Geral · 40% Química)"}
+                          {b.name} {b.isOwner ? "(Gestor)" : "(40% a 50% / serviço)"}
                         </option>
                       ))}
                     </select>
@@ -1520,7 +1520,7 @@ export default function AgendaPage() {
                     >
                       {BARBERS.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.name} {b.isOwner ? "(Gestor · 100%)" : "(48% Geral · 40% Química)"}
+                          {b.name} {b.isOwner ? "(Gestor · 100%)" : "(40% a 50% por serviço)"}
                         </option>
                       ))}
                     </select>

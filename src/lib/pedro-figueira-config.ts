@@ -125,6 +125,8 @@ export const SERVICES_HIGHLIGHT = [
 export const INDIVIDUAL_SERVICES = [
   { id: "corte", name: "Corte", price: "R$ 45", duration: "40 min", desc: "Corte completo; aos sábados atendimento por ordem de chegada" },
   { id: "barba", name: "Barba", price: "R$ 40", duration: "40 min", desc: "Modelagem, alinhamento e finalização na navalha" },
+  { id: "corte-e-sobrancelha", name: "Corte e Sobrancelha", price: "R$ 60", duration: "45 min", desc: "Corte completo acompanhado de acabamento da sobrancelha na navalha" },
+  { id: "corte-e-pigmento", name: "Corte e Pigmento", price: "R$ 75", duration: "50 min", desc: "Corte masculino completo com pigmentação de realce e contorno" },
   { id: "aparar-barba", name: "Aparar Barba", price: "R$ 15", duration: "40 min", desc: "Manutenção rápida do volume e alinhamento dos fios" },
   { id: "pezinho", name: "Pezinho do Cabelo", price: "R$ 20", duration: "40 min", desc: "Contorno da nuca e laterais com acabamento fino" },
   { id: "sobrancelha-navalha", name: "Sobrancelha na Navalha", price: "R$ 20", duration: "40 min", desc: "Limpeza e alinhamento masculino mantendo o desenho natural" },
@@ -139,6 +141,14 @@ export const INDIVIDUAL_SERVICES = [
 ];
 
 export const COMBOS_AND_PLANS = [
+  {
+    id: "combo-corte-e-barba",
+    name: "Combo Corte e Barba",
+    price: "R$ 85",
+    duration: "45 min",
+    desc: "Corte completo + barba alinhada na navalha com espuma e finalização.",
+    badge: "Combo Oficial",
+  },
   {
     id: "corte-barba-sobrancelha",
     name: "Corte + Barba & Sobrancelha com Navalha",
@@ -181,10 +191,10 @@ export const COMBOS_AND_PLANS = [
   },
   {
     id: "selagem",
-    name: "Selagem",
-    price: "A partir de R$ 120",
-    duration: "45 min",
-    desc: "Alinhamento térmico dos fios (Relaxamento disponível a partir de R$ 50).",
+    name: "Selagem (Curto / Médio / Longo)",
+    price: "R$ 120 / R$ 150 / R$ 180",
+    duration: "45 a 75 min",
+    desc: "Cabelo Curto R$ 120 · Médio R$ 150 · Longo R$ 180 (Relaxamento a partir de R$ 50).",
     badge: "Alinhamento",
   },
   {

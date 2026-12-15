@@ -1,3 +1,5 @@
+import { OFFICIAL_SERVICES, getServiceById, type ServiceItem } from "@/lib/services";
+
 export interface BarberData {
   id: string;
   name: string;
@@ -8,8 +10,8 @@ export interface BarberData {
   specialty: string;
   avatar: string;
   bio: string;
-  commissionRate: number; // Padrão 0.48 (serviços gerais) ou 0.40 (coloração & química)
-  chemicalCommissionRate: number; // 0.40 para coloração e química (luzes, selagem, descoloração, relaxamento)
+  commissionRate: number; // Padrão base (0.48) — taxa exata varia por serviço (40% a 50%)
+  chemicalCommissionRate: number; // 0.40 para coloração, luzes, descoloração e hidratação
   isOwner?: boolean;
   aliases?: string[];
 }
@@ -17,8 +19,10 @@ export interface BarberData {
 export const OWNER_BARBER_ID = "barbeiro-pedro";
 
 // Regra oficial Pedro Figueira Barbearia (Unidade Matriz):
-// - 48% barbeiro / 52% barbearia nos serviços gerais
-// - 40% barbeiro / 60% barbearia em coloração e química (luzes, selagem, relaxamento, descoloração)
+// - 50%: Combos/Planos selecionados, Barba (R$ 40), Escovar Cabelo, Corte e Sobrancelha, Mão de Obra Coloração
+// - 48%: Corte (R$ 45), Corte e Pigmento, Pezinho, Aparar Barba, Pigmento de Barba, Sobrancelha, Depilação, Limpeza, Tratamento Capilar
+// - 45%: Selagem (Curto/Médio/Longo) e Relaxamento
+// - 40%: Hidratação Linha A (Aneethun), Coloração, Luzes Touca e Descoloração Global
 export const GENERAL_BARBER_RATE = 0.48;
 export const GENERAL_HOUSE_RATE = 0.52;
 export const CHEMICAL_BARBER_RATE = 0.40;
@@ -164,33 +168,108 @@ export function isChemicalService(service?: {
   return CHEMICAL_KEYWORDS_REGEX.test(target);
 }
 
+function findCatalogService(service?: {
+  id?: string | null;
+  name?: string | null;
+} | null): ServiceItem | undefined {
+  if (!service) return undefined;
+  const id = (service.id || "").trim();
+  const name = (service.name || "").trim();
+  const lowerName = name.toLowerCase();
+
+  // Serviços combinados dinâmicos ("multi-..." ou "extra-...") não devem bater em alias único pelo ID genérico
+  if (id && !id.startsWith("extra-") && !id.startsWith("multi-")) {
+    const byId = getServiceById(id);
+    if (byId) return byId;
+  }
+
+  if (lowerName) {
+    const exactByName = OFFICIAL_SERVICES.find(
+      (s) => s.name.toLowerCase() === lowerName
+    );
+    if (exactByName) return exactByName;
+
+    // Compatibilidade com nome histórico "Selagem" (antes da divisão Curto/Médio/Longo)
+    if (lowerName === "selagem") {
+      return OFFICIAL_SERVICES.find((s) => s.id === "selagem");
+    }
+  }
+
+  return undefined;
+}
+
+function fallbackRateByText(target: string): number {
+  const lower = target.toLowerCase().trim();
+  if (/m[aã]o de obra.*colora[cç][aã]o/i.test(lower)) return 0.50;
+  if (/escovar/i.test(lower)) return 0.50;
+  if (/combo corte e barba|corte e sobrancelha|corte \+ barba & sobrancelha/i.test(lower)) return 0.50;
+  if (/plano 4 cortes|plano de corte mensal|pacote 4 barbas/i.test(lower)) return 0.50;
+  if (/^barba$/i.test(lower)) return 0.50;
+  if (/selagem|relaxamento/i.test(lower)) return 0.45;
+  if (/hidrata[cç][aã]o|colora[cç][aã]o|luzes|descolora[cç][aã]o|platinado/i.test(lower)) {
+    return CHEMICAL_BARBER_RATE;
+  }
+  return GENERAL_BARBER_RATE;
+}
+
 export function getServiceCommissionRate(
-  service?: { id?: string | null; name?: string | null; category?: string | null } | null,
+  service?: {
+    id?: string | null;
+    name?: string | null;
+    category?: string | null;
+    commissionRate?: number | null;
+  } | null,
   isOwner = false
 ): number {
   if (isOwner) return 1.0;
-  return isChemicalService(service) ? CHEMICAL_BARBER_RATE : GENERAL_BARBER_RATE;
+  if (!service) return GENERAL_BARBER_RATE;
+  if (typeof service.commissionRate === "number" && service.commissionRate > 0) {
+    return service.commissionRate;
+  }
+
+  const catalogMatch = findCatalogService(service);
+  if (catalogMatch) return catalogMatch.commissionRate;
+
+  return fallbackRateByText(`${service.name || ""} ${service.id || ""}`);
 }
 
-const KNOWN_CHEMICAL_NAMES: { pattern: RegExp; price: number }[] = [
-  { pattern: /descolora[cç][aã]o global/i, price: 200 },
-  { pattern: /luzes touca|luzes/i, price: 140 },
-  { pattern: /selagem/i, price: 120 },
-  { pattern: /m[aã]o de obra.*colora[cç][aã]o/i, price: 50 },
-  { pattern: /colora[cç][aã]o/i, price: 70 },
-  { pattern: /relaxamento/i, price: 50 },
-  { pattern: /platinado/i, price: 220 },
-];
-
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function splitCombinedServiceNames(svcName: string): string[] {
+  const plusCatalogNames = OFFICIAL_SERVICES.filter((s) => s.name.includes(" + ")).sort(
+    (a, b) => b.name.length - a.name.length
+  );
+  let normalized = svcName;
+  const placeholders: Array<{ token: string; original: string }> = [];
+
+  plusCatalogNames.forEach((svc, idx) => {
+    const escaped = svc.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "gi");
+    if (regex.test(normalized)) {
+      const token = `__SVC_PLUS_${idx}__`;
+      normalized = normalized.replace(regex, token);
+      placeholders.push({ token, original: svc.name });
+    }
+  });
+
+  return normalized
+    .split(" + ")
+    .map((part) => {
+      let restored = part.trim();
+      for (const p of placeholders) {
+        restored = restored.replace(p.token, p.original);
+      }
+      return restored;
+    })
+    .filter(Boolean);
+}
 
 /**
  * Calcula o repasse exato de um atendimento:
  * - Gestor (Pedro Figueira): 100% casa / produção própria
- * - Barbeiro (Eric, Lucas, Tierry, Matheus, Gustavo):
- *   * 48% barbeiro / 52% casa nos serviços gerais
- *   * 40% barbeiro / 60% casa em coloração e química (luzes, selagem, relaxamento, descoloração)
- *   * Suporta serviços combinados com '+' (ex: "Corte + Coloração") calculando parte por parte!
+ * - Barbeiros (Eric, Lucas, Tierry, Matheus, Gustavo):
+ *   * 50% / 48% / 45% / 40% conforme a tabela oficial por serviço
+ *   * Suporta múltiplos serviços combinados com '+' (ex: "Corte + Barba + Luzes Touca") calculando parte por parte!
  */
 export function computeAppointmentSplit(
   apt: {
@@ -200,6 +279,7 @@ export function computeAppointmentSplit(
       name?: string | null;
       category?: string | null;
       price?: number | null;
+      commissionRate?: number | null;
     } | null;
   },
   forceOwner?: boolean
@@ -228,49 +308,99 @@ export function computeAppointmentSplit(
   }
 
   const svcName = (apt.service?.name || "").trim();
-  const hasChemical = isChemicalService(apt.service);
+  const singleCatalog = findCatalogService(apt.service);
 
-  // Se for um serviço combinado via "Serviço Extra" ou multi-serviço na agenda (ex: "Corte + Coloração")
+  // 1) Serviço único do catálogo (ou com comissão explicitada e sem composição '+')
   if (
-    hasChemical &&
-    (apt.service?.id?.startsWith("extra-") ||
-      apt.service?.id?.startsWith("multi-") ||
-      svcName.includes(" + "))
+    singleCatalog &&
+    !apt.service?.id?.startsWith("extra-") &&
+    !apt.service?.id?.startsWith("multi-")
   ) {
-    let chemicalAmount = 0;
-    const parts = svcName.split(" + ");
-    for (const part of parts) {
-      if (CHEMICAL_KEYWORDS_REGEX.test(part)) {
-        const known = KNOWN_CHEMICAL_NAMES.find((k) => k.pattern.test(part));
-        if (known) chemicalAmount += known.price;
-      }
-    }
+    const rate = singleCatalog.commissionRate;
+    const barberShare = round2(gross * rate);
+    return {
+      gross,
+      barberShare,
+      houseShare: round2(gross - barberShare),
+      rate,
+      hasChemical: singleCatalog.category === "quimica" || rate < GENERAL_BARBER_RATE,
+    };
+  }
 
-    if (chemicalAmount > 0 && chemicalAmount < gross) {
-      const chemGross = Math.min(gross, chemicalAmount);
-      const genGross = round2(gross - chemGross);
-      const barberShare = round2(
-        chemGross * CHEMICAL_BARBER_RATE + genGross * GENERAL_BARBER_RATE
-      );
-      const houseShare = round2(gross - barberShare);
-      return {
-        gross,
-        barberShare,
-        houseShare,
-        rate: round2(barberShare / gross),
-        hasChemical: true,
-      };
+  // 2) Múltiplos serviços combinados ("multi-...", "extra-..." ou nomes ligados por " + ")
+  if (
+    apt.service?.id?.startsWith("extra-") ||
+    apt.service?.id?.startsWith("multi-") ||
+    svcName.includes(" + ")
+  ) {
+    const parts = splitCombinedServiceNames(svcName);
+    if (parts.length > 1) {
+      const matchedItems: Array<{ price: number; rate: number; hasChem: boolean }> = [];
+      const unmatchedParts: Array<{ name: string; rate: number; hasChem: boolean }> = [];
+
+      for (const part of parts) {
+        const cat = findCatalogService({ name: part });
+        if (cat) {
+          matchedItems.push({
+            price: cat.price,
+            rate: cat.commissionRate,
+            hasChem: cat.category === "quimica" || cat.commissionRate < GENERAL_BARBER_RATE,
+          });
+        } else {
+          const r = fallbackRateByText(part);
+          unmatchedParts.push({
+            name: part,
+            rate: r,
+            hasChem: isChemicalService({ name: part }) || r < GENERAL_BARBER_RATE,
+          });
+        }
+      }
+
+      if (matchedItems.length > 0) {
+        const matchedGross = round2(matchedItems.reduce((s, x) => s + x.price, 0));
+        const matchedShare = matchedItems.reduce((s, x) => s + x.price * x.rate, 0);
+        let barberShare = 0;
+
+        if (unmatchedParts.length === 0 && matchedGross > 0) {
+          barberShare =
+            Math.abs(gross - matchedGross) < 0.01
+              ? round2(matchedShare)
+              : round2((matchedShare / matchedGross) * gross);
+        } else {
+          const remainingGross = round2(gross - matchedGross);
+          if (remainingGross >= 0) {
+            const avgUnmatchedRate =
+              unmatchedParts.reduce((s, x) => s + x.rate, 0) / unmatchedParts.length;
+            barberShare = round2(matchedShare + remainingGross * avgUnmatchedRate);
+          } else {
+            barberShare = round2((matchedShare / matchedGross) * gross);
+          }
+        }
+
+        const houseShare = round2(gross - barberShare);
+        const anyChem =
+          isChemicalService(apt.service) ||
+          matchedItems.some((x) => x.hasChem) ||
+          unmatchedParts.some((x) => x.hasChem);
+        return {
+          gross,
+          barberShare,
+          houseShare,
+          rate: round2((barberShare / gross) * 100) / 100,
+          hasChemical: anyChem,
+        };
+      }
     }
   }
 
-  const rate = hasChemical ? CHEMICAL_BARBER_RATE : GENERAL_BARBER_RATE;
+  // 3) Fallback simples
+  const rate = getServiceCommissionRate(apt.service, false);
   const barberShare = round2(gross * rate);
-  const houseShare = round2(gross - barberShare);
   return {
     gross,
     barberShare,
-    houseShare,
+    houseShare: round2(gross - barberShare),
     rate,
-    hasChemical,
+    hasChemical: isChemicalService(apt.service) || rate < GENERAL_BARBER_RATE,
   };
 }
