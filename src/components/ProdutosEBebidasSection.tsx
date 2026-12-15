@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ShoppingBag, Coffee, Sparkles, MessageCircle } from "lucide-react";
 import { BARBER_PRODUCTS_CATALOG, ProductCategory } from "@/lib/products";
 import { UNITS } from "@/lib/pedro-figueira-config";
+import { handleSpotlightMove, SpotlightOverlay } from "@/components/SpotlightCard";
 
 type FilterOption = "ALL" | ProductCategory;
 
@@ -100,14 +101,18 @@ export default function ProdutosEBebidasSection() {
             return (
               <article
                 key={item.id}
-                className="group bg-[#080B10] border border-white/10 hover:border-[#DFBA73]/50 rounded-3xl overflow-hidden flex flex-col transition-all duration-300 shadow-xl shadow-black/40"
+                onPointerMove={handleSpotlightMove}
+                className="group relative bg-[#080B10] border border-white/10 hover:-translate-y-1.5 hover:border-[#DFBA73]/70 hover:shadow-[0_20px_50px_rgba(223,186,115,0.2)] rounded-3xl overflow-hidden flex flex-col transition-all duration-300 shadow-xl shadow-black/40"
               >
-                <img
-                  src={item.imageUrl}
-                  alt={item.name}
-                  loading="lazy"
-                  className="w-full aspect-[4/3] object-cover object-center bg-black group-hover:scale-[1.03] transition-transform duration-500"
-                />
+                <SpotlightOverlay />
+                <div className="overflow-hidden bg-black">
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    loading="lazy"
+                    className="w-full aspect-[4/3] object-cover object-center bg-black group-hover:scale-105 transition-transform duration-500"
+                  />
+                </div>
 
                 <header className="px-5 pt-5 pb-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">

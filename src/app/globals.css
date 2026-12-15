@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant hover (&:hover);
 
 :root {
   --background: #060709;
@@ -60,6 +61,22 @@ body {
 
 .gold-text-glow {
   text-shadow: 0 0 18px rgba(223, 186, 115, 0.45);
+}
+
+/* Holofote interativo suave guiado pelo ponteiro nos cards da página principal */
+.spotlight-overlay {
+  background: radial-gradient(
+    420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(223, 186, 115, 0.2),
+    rgba(245, 215, 153, 0.07) 40%,
+    transparent 72%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-overlay {
+    transition: none !important;
+  }
 }
 
 /* Custom scrollbar styling */

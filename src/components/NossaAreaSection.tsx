@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { useRef, useEffect } from "react";
 import { MapPin, Clock, Star, ExternalLink, Scissors, Calendar, Phone, Check } from "lucide-react";
 import { BRAND_CONFIG, UNITS, TEAM_MEMBERS } from "@/lib/pedro-figueira-config";
+import { handleSpotlightMove, SpotlightOverlay } from "@/components/SpotlightCard";
 
 type MediaItem = {
   type: "video" | "image";
@@ -72,9 +73,11 @@ const GALLERY_MEDIA: MediaItem[] = [
 function GoogleReviewCard() {
   return (
     <div
-      className="relative overflow-hidden rounded-2xl col-span-1 row-span-1 border border-[#DFBA73]/30 bg-gradient-to-br from-white/[0.04] via-[#DFBA73]/[0.06] to-transparent p-6 flex flex-col justify-between shadow-2xl group hover:border-[#DFBA73]/60 transition-all duration-300"
+      onPointerMove={handleSpotlightMove}
+      className="relative overflow-hidden rounded-2xl col-span-1 row-span-1 border border-[#DFBA73]/30 bg-gradient-to-br from-white/[0.04] via-[#DFBA73]/[0.06] to-transparent p-6 flex flex-col justify-between shadow-2xl group hover:-translate-y-1 hover:border-[#DFBA73]/75 hover:shadow-[0_20px_50px_rgba(223,186,115,0.2)] transition-all duration-300"
       style={{ minHeight: 260 }}
     >
+      <SpotlightOverlay />
       <div className="absolute top-0 right-0 w-32 h-32 bg-[#DFBA73]/10 rounded-full blur-2xl pointer-events-none" />
 
       <div>
@@ -153,51 +156,49 @@ function GalleryCard({ item }: { item: MediaItem }) {
 
   return (
     <div
-      className={`group relative overflow-hidden rounded-2xl ${item.col} ${
+      onPointerMove={handleSpotlightMove}
+      className={`group relative overflow-hidden rounded-2xl cursor-pointer ${item.col} ${
         isWide ? "h-[260px] md:h-[320px]" : "h-[260px]"
-      } border border-white/10 md:hover:border-[#DFBA73]/50 transition-colors duration-300 shadow-2xl bg-[#080A0E]`}
-      style={{
-        contain: "layout paint",
-        transform: "translate3d(0, 0, 0)",
-        backfaceVisibility: "hidden",
-      }}
+      } border border-white/10 hover:-translate-y-1 hover:border-[#DFBA73]/70 hover:shadow-[0_20px_50px_rgba(223,186,115,0.22)] transition-all duration-300 shadow-2xl bg-[#080A0E]`}
     >
-      {item.type === "video" ? (
-        <video
-          ref={videoRef}
-          src={item.src}
-          poster={item.poster || "/studio/pf-hero-1.jpg"}
-          loop
-          muted
-          playsInline
-          preload="metadata"
-          disablePictureInPicture
-          disableRemotePlayback
-          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-          style={{
-            transform: "translate3d(0, 0, 0)",
-            backfaceVisibility: "hidden",
-          }}
-        />
-      ) : (
-        <img
-          src={item.src}
-          alt={item.title}
-          loading="lazy"
-          className="absolute inset-0 w-full h-full object-cover object-center md:group-hover:scale-105 transition-transform duration-700 pointer-events-none"
-        />
-      )}
+      <div className="absolute inset-0 w-full h-full transition-transform duration-700 ease-out group-hover:scale-105 pointer-events-none">
+        {item.type === "video" ? (
+          <video
+            ref={videoRef}
+            src={item.src}
+            poster={item.poster || "/studio/pf-hero-1.jpg"}
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            disablePictureInPicture
+            disableRemotePlayback
+            className="w-full h-full object-cover pointer-events-none"
+            style={{
+              transform: "translate3d(0, 0, 0)",
+              backfaceVisibility: "hidden",
+            }}
+          />
+        ) : (
+          <img
+            src={item.src}
+            alt={item.title}
+            loading="lazy"
+            className="w-full h-full object-cover object-center pointer-events-none"
+          />
+        )}
+      </div>
 
       <div className="absolute inset-0 bg-gradient-to-t from-[#050608]/85 via-transparent to-transparent pointer-events-none" />
-      <div className="absolute inset-0 bg-gradient-to-br from-[#DFBA73]/15 via-transparent to-transparent pointer-events-none transition-opacity duration-300 opacity-0 md:group-hover:opacity-100" />
-      <div className="absolute bottom-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-[#DFBA73] to-transparent origin-left transition-opacity duration-300 pointer-events-none opacity-0 md:group-hover:opacity-100" />
+      <SpotlightOverlay />
+      <div className="absolute bottom-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-[#DFBA73] to-transparent origin-left transition-opacity duration-300 pointer-events-none opacity-0 group-hover:opacity-100 z-20" />
 
       <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 bg-gradient-to-t from-black/95 via-black/60 to-transparent pointer-events-none z-10 flex flex-col justify-end">
         <span className="text-[10px] font-mono tracking-widest uppercase text-[#DFBA73] bg-black/85 w-fit px-2.5 py-0.5 rounded-full border border-white/10 flex items-center gap-1.5 shadow-md mb-1.5 font-bold">
           <span className="w-1.5 h-1.5 rounded-full bg-[#DFBA73]"></span>
           <span>{item.tag}</span>
         </span>
-        <h4 className="text-white font-serif text-base sm:text-lg font-semibold leading-tight drop-shadow-md">
+        <h4 className="text-white font-serif text-base sm:text-lg font-semibold leading-tight drop-shadow-md group-hover:text-[#F5D799] transition-colors">
           {item.title}
         </h4>
         <p className="text-gray-300 text-xs font-light line-clamp-1 mt-0.5 drop-shadow">
@@ -239,15 +240,17 @@ export default function NossaAreaSection({
           {UNITS.map((unit) => (
             <div
               key={unit.id}
-              className="rounded-3xl bg-white/[0.03] border border-white/10 hover:border-[#DFBA73]/40 transition-colors overflow-hidden flex flex-col justify-between shadow-2xl"
+              onPointerMove={handleSpotlightMove}
+              className="group relative rounded-3xl bg-white/[0.03] border border-white/10 hover:-translate-y-1.5 hover:border-[#DFBA73]/65 hover:shadow-[0_24px_60px_rgba(223,186,115,0.2)] transition-all duration-300 overflow-hidden flex flex-col justify-between shadow-2xl"
             >
+              <SpotlightOverlay />
               <div>
                 <div className="relative h-56 sm:h-64 w-full overflow-hidden bg-black">
                   <img
                     src={unit.image}
                     alt={unit.name}
                     loading="lazy"
-                    className="w-full h-full object-cover object-center"
+                    className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#02050A] via-[#02050A]/25 to-transparent" />
                   <div className="absolute top-4 left-4">
@@ -259,7 +262,7 @@ export default function NossaAreaSection({
 
                 <div className="p-6 sm:p-8 space-y-5">
                   <div>
-                    <h3 className="text-2xl sm:text-3xl font-serif text-white">{unit.name}</h3>
+                    <h3 className="text-2xl sm:text-3xl font-serif text-white group-hover:text-[#F5D799] transition-colors">{unit.name}</h3>
                     <p className="text-sm text-gray-300 mt-1.5 flex items-start gap-2">
                       <MapPin className="w-4 h-4 text-[#DFBA73] shrink-0 mt-0.5" />
                       <span>
@@ -437,15 +440,17 @@ export default function NossaAreaSection({
           {TEAM_MEMBERS.map((member) => (
             <div
               key={member.id}
-              className="rounded-3xl border border-white/10 bg-[#050608] hover:border-[#DFBA73]/50 transition-all overflow-hidden flex flex-col justify-between shadow-xl group"
+              onPointerMove={handleSpotlightMove}
+              className="relative rounded-3xl border border-white/10 bg-[#050608] hover:-translate-y-1.5 hover:border-[#DFBA73]/65 hover:shadow-[0_24px_60px_rgba(223,186,115,0.22)] transition-all duration-300 overflow-hidden flex flex-col justify-between shadow-xl group"
             >
+              <SpotlightOverlay />
               <div>
                 <div className="relative h-80 w-full overflow-hidden bg-black">
                   <img
                     src={member.avatar}
                     alt={member.name}
                     loading="lazy"
-                    className="w-full h-full object-cover object-top transition-transform duration-700 md:group-hover:scale-105"
+                    className="w-full h-full object-cover object-top transition-transform duration-700 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#050608] via-[#050608]/20 to-transparent pointer-events-none" />
                   <div className="absolute top-3.5 left-3.5">
@@ -456,7 +461,7 @@ export default function NossaAreaSection({
                 </div>
 
                 <div className="p-5 pt-3">
-                  <h4 className="text-2xl font-serif text-white">{member.name}</h4>
+                  <h4 className="text-2xl font-serif text-white group-hover:text-[#F5D799] transition-colors">{member.name}</h4>
                   <p className="text-xs text-gray-300 font-light mt-1 leading-relaxed">{member.specialty}</p>
                   <p className="text-[11px] text-[#DFBA73]/80 font-mono mt-2">{member.unit}</p>
                 </div>

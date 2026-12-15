@@ -10,6 +10,7 @@ import ExperienciaSection from "@/components/ExperienciaSection";
 import NossaAreaSection from "@/components/NossaAreaSection";
 import LogoPedroFigueira from "@/components/LogoPedroFigueira";
 import FloatingSocialButtons from "@/components/FloatingSocialButtons";
+import { handleSpotlightMove, SpotlightOverlay } from "@/components/SpotlightCard";
 import {
   BRAND_CONFIG,
   UNITS,
@@ -43,7 +44,7 @@ const MagneticButton = ({ children, className = "" }: { children: ReactNode; cla
     const { height, width, left, top } = ref.current.getBoundingClientRect();
     const middleX = clientX - (left + width / 2);
     const middleY = clientY - (top + height / 2);
-    setPosition({ x: middleX * 0.2, y: middleY * 0.2 });
+    setPosition({ x: middleX * 0.26, y: middleY * 0.26 });
   };
 
   const reset = () => setPosition({ x: 0, y: 0 });
@@ -54,7 +55,9 @@ const MagneticButton = ({ children, className = "" }: { children: ReactNode; cla
       onMouseMove={handleMouse}
       onMouseLeave={reset}
       animate={{ x: position.x, y: position.y }}
-      transition={{ type: "spring", stiffness: 150, damping: 15, mass: 0.1 }}
+      whileHover={{ scale: 1.03 }}
+      whileTap={{ scale: 0.97 }}
+      transition={{ type: "spring", stiffness: 180, damping: 16, mass: 0.12 }}
       className={className}
     >
       {children}
@@ -583,9 +586,10 @@ export default function Home() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-100px" }}
                 transition={{ delay: idx * 0.15, duration: 0.8, ease: [0.33, 1, 0.68, 1] }}
-                className={`group relative overflow-hidden bg-gray-900 rounded-2xl border border-white/10 h-[380px] sm:h-[430px] ${
+                onPointerMove={handleSpotlightMove}
+                className={`group relative overflow-hidden bg-gray-900 rounded-2xl border border-white/10 hover:-translate-y-2 hover:border-[#DFBA73]/80 hover:shadow-[0_24px_65px_rgba(223,186,115,0.28)] transition-all duration-500 h-[380px] sm:h-[430px] ${
                   idx === 1
-                    ? "md:h-[520px] md:-translate-y-6 md:border-[#DFBA73]/50 shadow-[0_20px_50px_rgba(223,186,115,0.18)]"
+                    ? "md:h-[520px] md:-translate-y-6 md:hover:-translate-y-8 md:border-[#DFBA73]/50 shadow-[0_20px_50px_rgba(223,186,115,0.18)]"
                     : "md:h-[460px]"
                 }`}
               >
@@ -593,9 +597,10 @@ export default function Home() {
                   src={service.img}
                   alt={service.title}
                   loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-[1.5s] ease-out md:group-hover:scale-110 opacity-90 md:opacity-65 md:group-hover:opacity-100"
+                  className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-[1.2s] ease-out group-hover:scale-110 opacity-90 md:opacity-65 group-hover:opacity-100"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#050608] via-[#050608]/50 md:via-[#050608]/65 to-transparent opacity-95 transition-opacity pointer-events-none" />
+                <SpotlightOverlay />
 
                 <div className="absolute top-4 sm:top-6 left-4 sm:left-6 z-10 pointer-events-none flex items-center gap-2">
                   <span className="px-3 py-1 rounded-full text-[10px] uppercase tracking-[0.2em] font-semibold bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-mono font-bold shadow-md">
@@ -603,11 +608,11 @@ export default function Home() {
                   </span>
                 </div>
 
-                <div className="absolute bottom-0 left-0 w-full p-4 sm:p-6 md:p-10 translate-y-0 md:translate-y-8 md:group-hover:translate-y-0 transition-transform duration-700 ease-out pointer-events-none z-10">
+                <div className="absolute bottom-0 left-0 w-full p-4 sm:p-6 md:p-10 translate-y-0 md:translate-y-8 group-hover:translate-y-0 transition-transform duration-700 ease-out pointer-events-none z-10">
                   <div className="flex justify-between items-center mb-1.5 sm:mb-3">
-                    <h3 className="text-2xl sm:text-3xl font-serif text-white">{service.title}</h3>
+                    <h3 className="text-2xl sm:text-3xl font-serif text-white group-hover:text-[#F5D799] transition-colors">{service.title}</h3>
                   </div>
-                  <p className="text-gray-300 md:text-gray-400 text-xs sm:text-sm font-light mb-3 sm:mb-6 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-700 delay-100 max-w-[95%] md:max-w-[85%] leading-relaxed line-clamp-2 md:line-clamp-none">
+                  <p className="text-gray-300 md:text-gray-400 text-xs sm:text-sm font-light mb-3 sm:mb-6 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity duration-700 delay-100 max-w-[95%] md:max-w-[85%] leading-relaxed line-clamp-2 md:line-clamp-none">
                     {service.desc}
                   </p>
                   <div className="flex justify-between items-center border-t border-white/10 pt-3 sm:pt-5">
@@ -617,9 +622,9 @@ export default function Home() {
                       </span>
                       <span className="text-[11px] text-gray-400 font-mono">{service.duration}</span>
                     </div>
-                    <div className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-[#DFBA73] md:border-white/20 bg-[#DFBA73] md:bg-transparent text-black md:text-white flex items-center gap-1.5 sm:gap-2 text-xs uppercase tracking-wider font-semibold md:group-hover:bg-[#DFBA73] md:group-hover:border-[#DFBA73] md:group-hover:text-black transition-all duration-300 font-mono">
+                    <div className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-[#DFBA73] md:border-white/20 bg-[#DFBA73] md:bg-transparent text-black md:text-white flex items-center gap-1.5 sm:gap-2 text-xs uppercase tracking-wider font-semibold group-hover:bg-[#DFBA73] group-hover:border-[#DFBA73] group-hover:text-black transition-all duration-300 font-mono">
                       <span>Agendar</span>
-                      <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </div>
                 </div>
@@ -658,7 +663,7 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => openBooking(item.id)}
-                      className="w-full text-left group flex items-baseline justify-between py-3 border-b border-white/[0.04] hover:border-[#DFBA73]/40 cursor-pointer transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#DFBA73] focus-visible:outline-offset-4 rounded-lg"
+                      className="w-full text-left group flex items-baseline justify-between py-3 border-b border-white/[0.04] hover:border-[#DFBA73]/50 hover:bg-[#DFBA73]/[0.06] hover:px-3 cursor-pointer transition-all duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#DFBA73] focus-visible:outline-offset-4 rounded-xl"
                     >
                       <span className="block flex-1 pr-4">
                         <span className="flex items-center gap-2.5 flex-wrap">
@@ -712,8 +717,10 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => openBooking(combo.id)}
-                          className="w-full text-left block p-4 sm:p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-[#DFBA73]/50 hover:bg-[#DFBA73]/5 cursor-pointer transition-all duration-300 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#DFBA73] focus-visible:outline-offset-2"
+                          onPointerMove={handleSpotlightMove}
+                          className="relative overflow-hidden w-full text-left block p-4 sm:p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:-translate-y-1 hover:border-[#DFBA73]/70 hover:bg-[#DFBA73]/[0.08] hover:shadow-[0_14px_35px_rgba(223,186,115,0.16)] cursor-pointer transition-all duration-300 group focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#DFBA73] focus-visible:outline-offset-2"
                         >
+                          <SpotlightOverlay />
                           <span className="flex items-start justify-between gap-3 mb-1.5">
                             <span className="text-white font-serif text-lg group-hover:text-[#F5D799] transition-colors">
                               {combo.name}

@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { Award, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
+import { handleSpotlightMove, SpotlightOverlay } from "@/components/SpotlightCard";
 
 const EXPERIENCIA_IMAGES = [
   "/studio/pf-hero-1.jpg",
@@ -61,8 +62,10 @@ export default function ExperienciaSection() {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.15 }}
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-30 w-full max-w-5xl mx-auto p-7 sm:p-12 md:p-16 lg:p-20 rounded-[2rem] md:rounded-[2.5rem] overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.85)] border border-[#DFBA73]/30 bg-[#050608]/75 md:bg-[#050608]/85 backdrop-blur-md"
+        onPointerMove={handleSpotlightMove}
+        className="group relative z-30 w-full max-w-5xl mx-auto p-7 sm:p-12 md:p-16 lg:p-20 rounded-[2rem] md:rounded-[2.5rem] overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.85)] border border-[#DFBA73]/30 hover:border-[#DFBA73]/60 transition-colors duration-500 bg-[#050608]/75 md:bg-[#050608]/85 backdrop-blur-md"
       >
+        <SpotlightOverlay />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-[1px] bg-gradient-to-r from-transparent via-[#DFBA73]/70 to-transparent pointer-events-none" />
         <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2/4 h-[1px] bg-gradient-to-r from-transparent via-white/10 to-transparent pointer-events-none" />
 
@@ -87,8 +90,8 @@ export default function ExperienciaSection() {
           </p>
 
           <div className="flex flex-col sm:flex-row gap-5 md:gap-8 w-full max-w-2xl justify-center mb-8">
-            <div className="flex-1 bg-black/60 backdrop-blur-sm border border-[#DFBA73]/30 hover:border-[#DFBA73] p-5 sm:p-6 rounded-2xl flex items-center gap-5 transition-all duration-300 hover:bg-[#DFBA73]/10 group shadow-lg">
-              <div className="p-3.5 bg-[#080A0E] rounded-full border border-[#DFBA73]/40 shadow-inner group-hover:scale-105 transition-transform duration-300">
+            <div className="group/card flex-1 bg-black/60 backdrop-blur-sm border border-[#DFBA73]/30 hover:-translate-y-1 hover:border-[#DFBA73] p-5 sm:p-6 rounded-2xl flex items-center gap-5 transition-all duration-300 hover:bg-[#DFBA73]/15 hover:shadow-[0_16px_40px_rgba(223,186,115,0.22)] shadow-lg">
+              <div className="p-3.5 bg-[#080A0E] rounded-full border border-[#DFBA73]/40 shadow-inner group-hover/card:scale-110 transition-transform duration-300">
                 <ShieldCheck className="w-7 h-7 text-[#DFBA73]" />
               </div>
               <div className="text-left">
@@ -99,8 +102,8 @@ export default function ExperienciaSection() {
               </div>
             </div>
 
-            <div className="flex-1 bg-black/60 backdrop-blur-sm border border-[#DFBA73]/30 hover:border-[#DFBA73] p-5 sm:p-6 rounded-2xl flex items-center gap-5 transition-all duration-300 hover:bg-[#DFBA73]/10 group shadow-lg">
-              <div className="p-3.5 bg-[#080A0E] rounded-full border border-[#DFBA73]/40 shadow-inner group-hover:scale-105 transition-transform duration-300">
+            <div className="group/card flex-1 bg-black/60 backdrop-blur-sm border border-[#DFBA73]/30 hover:-translate-y-1 hover:border-[#DFBA73] p-5 sm:p-6 rounded-2xl flex items-center gap-5 transition-all duration-300 hover:bg-[#DFBA73]/15 hover:shadow-[0_16px_40px_rgba(223,186,115,0.22)] shadow-lg">
+              <div className="p-3.5 bg-[#080A0E] rounded-full border border-[#DFBA73]/40 shadow-inner group-hover/card:scale-110 transition-transform duration-300">
                 <Award className="w-7 h-7 text-[#DFBA73]" />
               </div>
               <div className="text-left">
