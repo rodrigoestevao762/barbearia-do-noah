@@ -21,6 +21,7 @@ type BarberRevenue = {
   rate?: number;
   isOwner?: boolean;
   aptsCount?: number;
+  productSalesCount?: number;
 };
 
 type FechamentoData = {
@@ -302,6 +303,9 @@ export default function FechamentoPage() {
                     </div>
                     <p className="text-xs text-gray-400 mt-0.5 font-light">
                       {isOwner ? "Gestor da Unidade Matriz" : "Barbeiro da Equipe"} · {barber.aptsCount || 0} atendimentos
+                      {(barber.productSalesCount || 0) > 0
+                        ? ` · ${barber.productSalesCount} ${barber.productSalesCount === 1 ? "produto" : "produtos"}`
+                        : ""}
                     </p>
                   </div>
                 </div>

@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Coffee,
   Scissors,
+  ShoppingBag,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import Image from "next/image";
@@ -28,6 +29,7 @@ import { getDisplayTime } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";
 import { getOperatingHoursForDate, WEEKDAY_HOURS } from "@/lib/scheduling";
 import { ExtraServiceModal } from "@/components/ExtraServiceModal";
+import ProductSaleModal, { PreselectedAppointmentRef } from "@/components/ProductSaleModal";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 
 export default function AgendaPage() {
@@ -106,8 +108,10 @@ export default function AgendaPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createErrorMsg, setCreateErrorMsg] = useState("");
 
-  // Modal Serviço Extra
+  // Modal Serviço Extra e Venda de Produto
   const [extraServiceApt, setExtraServiceApt] = useState<any | null>(null);
+  const [isProductSaleOpen, setIsProductSaleOpen] = useState(false);
+  const [productSaleApt, setProductSaleApt] = useState<PreselectedAppointmentRef | null>(null);
 
   // Carrega todos os horários da data para o modal de Balcão/Manual (sem travar nem ocultar horários)
   useEffect(() => {
@@ -685,6 +689,17 @@ export default function AgendaPage() {
           >
             <Plus className="w-4 h-4" /> NOVO AGENDAMENTO
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setProductSaleApt(null);
+              setIsProductSaleOpen(true);
+            }}
+            className="px-4 py-2 bg-white/5 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-bold rounded-2xl text-xs uppercase font-mono tracking-wider transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <ShoppingBag className="w-4 h-4" /> VENDER PRODUTO
+          </button>
         </div>
       </div>
 
@@ -1216,6 +1231,21 @@ export default function AgendaPage() {
 
                     {apt.status !== "CANCELLED" && (
                       <button
+                        type="button"
+                        onClick={() => {
+                          setProductSaleApt(apt);
+                          setIsProductSaleOpen(true);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-400 border border-sky-500/30 text-sky-300 hover:text-black text-xs font-mono font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                        title="Vender produto/bebida para este cliente"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>Produto</span>
+                      </button>
+                    )}
+
+                    {apt.status !== "CANCELLED" && (
+                      <button
                         onClick={() => openEditModal(apt)}
                         className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 text-xs font-medium transition-all flex items-center gap-1 shrink-0 cursor-pointer"
                       >
@@ -1488,6 +1518,27 @@ export default function AgendaPage() {
       <ExtraServiceModal
         appointment={extraServiceApt}
         onClose={() => setExtraServiceApt(null)}
+        onSuccess={(msg) => {
+          setToastMessage(msg);
+          fetchAgenda();
+        }}
+      />
+
+      {/* MODAL LANÇAR VENDA DE PRODUTO / BEBIDA */}
+      <ProductSaleModal
+        isOpen={isProductSaleOpen}
+        onClose={() => {
+          setIsProductSaleOpen(false);
+          setProductSaleApt(null);
+        }}
+        isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
+        defaultBarberId={
+          isAdmin && selectedBarberFilter !== "all" ? selectedBarberFilter : resolvedBarberId
+        }
+        defaultDate={selectedDate}
+        dayAppointments={appointments}
+        preselectedAppointment={productSaleApt}
         onSuccess={(msg) => {
           setToastMessage(msg);
           fetchAgenda();

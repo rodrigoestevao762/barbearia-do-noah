@@ -17,6 +17,7 @@ import {
   Plus,
   Receipt,
   Trash2,
+  ShoppingBag,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import Image from "next/image";
@@ -34,6 +35,8 @@ import { LunchBreakControl } from "@/components/LunchBreakControl";
 import { ExtraServiceModal } from "@/components/ExtraServiceModal";
 import WalkInModal from "@/components/WalkInModal";
 import ExpenseModal from "@/components/ExpenseModal";
+import ProductSaleModal, { PreselectedAppointmentRef } from "@/components/ProductSaleModal";
+import ProductSalesListCard from "@/components/ProductSalesListCard";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 
 export default function DashboardPage() {
@@ -69,6 +72,8 @@ export default function DashboardPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [isProductSaleOpen, setIsProductSaleOpen] = useState(false);
+  const [productSaleApt, setProductSaleApt] = useState<PreselectedAppointmentRef | null>(null);
   const [dailyFilter, setDailyFilter] = useState<"all" | "active">("all");
   const [extraServiceApt, setExtraServiceApt] = useState<any | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -268,6 +273,21 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDeleteProductSale = async (id: string) => {
+    if (!confirm("Remover esta venda de produto/bebida?")) return;
+    try {
+      const res = await fetch(`/api/product-sales?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setToastMessage("Venda removida com sucesso.");
+        fetchDashboard();
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const handleDeleteExpense = async (id: string) => {
     if (!confirm("Deseja remover este lançamento?")) return;
     try {
@@ -448,6 +468,17 @@ export default function DashboardPage() {
             className="bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold px-5 py-2.5 rounded-2xl text-xs uppercase font-mono tracking-wider transition-all shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 flex items-center gap-2 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" /> + Cliente Balcão
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setProductSaleApt(null);
+              setIsProductSaleOpen(true);
+            }}
+            className="bg-white/5 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-bold px-4 py-2.5 rounded-2xl text-xs uppercase font-mono tracking-wider transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <ShoppingBag className="w-4 h-4" /> + Produto / Bebida
           </button>
         </div>
       </div>
@@ -1317,6 +1348,23 @@ export default function DashboardPage() {
           );
         })()}
 
+      {/* VENDAS DE PRODUTOS & BEBIDAS NO MÊS */}
+      <ProductSalesListCard
+        sales={dashboardData?.monthProductSales || []}
+        title={
+          isEmployee
+            ? `Minhas Vendas de Produtos & Bebidas em ${formatMonthSlash(selectedDate.slice(0, 7))}`
+            : `Vendas de Produtos & Bebidas em ${formatMonthSlash(selectedDate.slice(0, 7))}`
+        }
+        isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
+        onOpenNewSale={() => {
+          setProductSaleApt(null);
+          setIsProductSaleOpen(true);
+        }}
+        onDeleteSale={handleDeleteProductSale}
+      />
+
       {/* RENDIMENTO E COMISSÕES DOS 6 BARBEIROS (EXCLUSIVO GESTOR) */}
       {isAdmin && (
         <div className="space-y-4">
@@ -1498,6 +1546,20 @@ export default function DashboardPage() {
                       </button>
                     )}
 
+                    {apt.status !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProductSaleApt(apt);
+                          setIsProductSaleOpen(true);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-400 text-sky-300 hover:text-black border border-sky-500/30 text-xs font-mono font-bold transition-all flex items-center gap-1 cursor-pointer"
+                        title="Vender produto/bebida para este cliente atendido"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" /> Produto
+                      </button>
+                    )}
+
                     {apt.status !== "COMPLETED" && apt.status !== "CANCELLED" && (
                       <button
                         onClick={() => updateStatus(apt.id, "COMPLETED")}
@@ -1536,9 +1598,49 @@ export default function DashboardPage() {
         }}
       />
 
+      <ProductSaleModal
+        isOpen={isProductSaleOpen}
+        onClose={() => {
+          setIsProductSaleOpen(false);
+          setProductSaleApt(null);
+        }}
+        isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
+        defaultBarberId={
+          isAdmin && activeBarberFilter !== "all" ? activeBarberFilter : resolvedBarberId
+        }
+        defaultDate={selectedDate}
+        dayAppointments={dashboardData?.appointments || []}
+        preselectedAppointment={productSaleApt}
+        onSuccess={(msg) => {
+          setToastMessage(msg);
+          fetchDashboard();
+        }}
+      />
+
       <ExtraServiceModal
         appointment={extraServiceApt}
         onClose={() => setExtraServiceApt(null)}
+        onSuccess={(msg) => {
+          setToastMessage(msg);
+          fetchDashboard();
+        }}
+      />
+
+      <ProductSaleModal
+        isOpen={isProductSaleOpen}
+        onClose={() => {
+          setIsProductSaleOpen(false);
+          setProductSaleApt(null);
+        }}
+        isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
+        defaultBarberId={
+          isAdmin && activeBarberFilter !== "all" ? activeBarberFilter : resolvedBarberId
+        }
+        defaultDate={selectedDate}
+        dayAppointments={dashboardData?.appointments || []}
+        preselectedAppointment={productSaleApt}
         onSuccess={(msg) => {
           setToastMessage(msg);
           fetchDashboard();
@@ -1564,6 +1666,26 @@ export default function DashboardPage() {
               : "barbeiro-eric"
             : resolvedBarberId
         }
+        onSuccess={(msg) => {
+          setToastMessage(msg);
+          fetchDashboard();
+        }}
+      />
+
+      <ProductSaleModal
+        isOpen={isProductSaleOpen}
+        onClose={() => {
+          setIsProductSaleOpen(false);
+          setProductSaleApt(null);
+        }}
+        isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
+        defaultBarberId={
+          isAdmin && activeBarberFilter !== "all" ? activeBarberFilter : resolvedBarberId
+        }
+        defaultDate={selectedDate}
+        dayAppointments={dashboardData?.appointments || []}
+        preselectedAppointment={productSaleApt}
         onSuccess={(msg) => {
           setToastMessage(msg);
           fetchDashboard();

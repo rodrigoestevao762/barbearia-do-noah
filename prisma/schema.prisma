@@ -91,3 +91,23 @@ model StudioSchedule {
   lunchBreakTime   String?  // ex: "12:00", "13:00", "12:00-14:00", ou "NONE" para liberar apenas nesta data
   updatedAt        DateTime @updatedAt
 }
+
+model ProductSale {
+  id               String   @id @default(cuid())
+  productId        String
+  productName      String
+  category         String   // "PRODUTO" | "BEBIDA"
+  quantity         Int      @default(1)
+  unitPrice        Float
+  totalPrice       Float
+  commissionRate   Float
+  barberCommission Float
+  houseShare       Float
+  paymentMethod    String   @default("PIX")
+  barberId         String
+  barberName       String
+  appointmentId    String?
+  clientName       String?
+  soldAt           DateTime @default(now())
+  createdAt        DateTime @default(now())
+}

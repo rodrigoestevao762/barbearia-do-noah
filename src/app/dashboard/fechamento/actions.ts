@@ -14,15 +14,19 @@ import {
   addStoredClosing,
   getLocalDateString,
 } from "@/lib/appointments-store";
+import { getStoredProductSalesForDate } from "@/lib/product-sales-store";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function computeFechamentoSummary(appointments: any[], rawClosings: any[]) {
+function computeFechamentoSummary(appointments: any[], rawClosings: any[], productSales: any[] = []) {
   let totalRevenue = 0;
 
   const barberRevenues = BARBERS.map((barber) => {
     const bApts = appointments.filter((app) =>
       barber.isOwner ? isOwnerBarberId(app.barberId) : app.barberId === barber.id
+    );
+    const bSales = productSales.filter((sale) =>
+      barber.isOwner ? isOwnerBarberId(sale.barberId) : sale.barberId === barber.id
     );
 
     let total = 0;
@@ -34,6 +38,15 @@ function computeFechamentoSummary(appointments: any[], rawClosings: any[]) {
       total = round2(total + split.gross);
       commission = round2(commission + split.barberShare);
       ownerShare = round2(ownerShare + split.houseShare);
+    }
+
+    for (const sale of bSales) {
+      const sGross = round2(Number(sale.totalPrice || 0));
+      const sComm = barber.isOwner ? 0 : round2(Number(sale.barberCommission || 0));
+      const sHouse = barber.isOwner ? sGross : round2(Number(sale.houseShare || 0));
+      total = round2(total + sGross);
+      commission = round2(commission + sComm);
+      ownerShare = round2(ownerShare + sHouse);
     }
 
     totalRevenue = round2(totalRevenue + total);
@@ -49,6 +62,7 @@ function computeFechamentoSummary(appointments: any[], rawClosings: any[]) {
       rate: barber.isOwner ? 1 : GENERAL_BARBER_RATE,
       isOwner: Boolean(barber.isOwner),
       aptsCount: bApts.length,
+      productSalesCount: bSales.length,
     };
   });
 
@@ -87,6 +101,7 @@ export async function getFechamentoData(dateStr?: string) {
 
     let appointments: any[] = [];
     let closings: any[] = [];
+    let productSales: any[] = [];
 
     try {
       appointments = await prisma.appointment.findMany({
@@ -101,17 +116,22 @@ export async function getFechamentoData(dateStr?: string) {
         where: { date: { gte: start, lte: end } },
         orderBy: { createdAt: "desc" },
       });
+
+      productSales = await prisma.productSale.findMany({
+        where: { soldAt: { gte: start, lte: end } },
+      });
     } catch {
       const storedApts = getAppointmentsForDate(targetDateStr, null);
       appointments = storedApts.filter(
         (a) => a.status === "COMPLETED" || a.status === "CONFIRMED"
       );
       closings = getStoredClosingsForDate(targetDateStr);
+      productSales = getStoredProductSalesForDate(targetDateStr, null);
     }
 
     return {
       success: true as const,
-      data: computeFechamentoSummary(appointments, closings),
+      data: computeFechamentoSummary(appointments, closings, productSales),
     };
   } catch (error: unknown) {
     console.error("Action error:", error);
@@ -121,10 +141,11 @@ export async function getFechamentoData(dateStr?: string) {
       (a) => a.status === "COMPLETED" || a.status === "CONFIRMED"
     );
     const rawClosings = getStoredClosingsForDate(targetDateStr);
+    const storedSales = getStoredProductSalesForDate(targetDateStr, null);
 
     return {
       success: true as const,
-      data: computeFechamentoSummary(completedApts, rawClosings),
+      data: computeFechamentoSummary(completedApts, rawClosings, storedSales),
     };
   }
 }

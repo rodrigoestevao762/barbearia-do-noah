@@ -20,10 +20,13 @@ import {
   Building,
   UserPlus,
   ArrowLeft,
+  ShoppingBag,
 } from "lucide-react";
 import { BARBERS, OWNER_BARBER_ID, getBarberById, isOwnerBarberId } from "@/lib/barbers";
 import { formatMonthLong, getBrazilNow } from "@/lib/timezone";
 import WalkInModal from "@/components/WalkInModal";
+import ProductSaleModal from "@/components/ProductSaleModal";
+import ProductSalesListCard from "@/components/ProductSalesListCard";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 import { useSession } from "next-auth/react";
 
@@ -88,6 +91,7 @@ export default function FinanceiroPage() {
   const [viewMode, setViewMode] = useState<"monthly" | "daily">("monthly");
   const [dailyFilter, setDailyFilter] = useState<"all" | "active">("all");
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
+  const [isProductSaleModalOpen, setIsProductSaleModalOpen] = useState(false);
 
   // Financial stats from API
   const [dashboardData, setDashboardData] = useState<any>(null);
@@ -563,6 +567,15 @@ export default function FinanceiroPage() {
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>+ CLIENTE BALCÃO</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsProductSaleModalOpen(true)}
+            className="px-4 py-2.5 rounded-2xl bg-white/5 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-mono text-xs uppercase font-bold tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>+ PRODUTO / BEBIDA</span>
           </button>
 
           <button
@@ -1286,6 +1299,33 @@ export default function FinanceiroPage() {
         )}
       </div>
 
+      {/* SEÇÃO: VENDAS DE PRODUTOS & BEBIDAS */}
+      <ProductSalesListCard
+        sales={
+          viewMode === "daily"
+            ? dashboardData?.productSales || []
+            : dashboardData?.monthProductSales || []
+        }
+        title={
+          viewMode === "daily"
+            ? `Vendas de Produtos & Bebidas — ${selectedDate.split("-").reverse().join("/")}`
+            : `Vendas de Produtos & Bebidas em ${monthLong}`
+        }
+        isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
+        onOpenNewSale={() => setIsProductSaleModalOpen(true)}
+        onDeleteSale={async (id) => {
+          if (!confirm("Remover esta venda de produto/bebida?")) return;
+          const res = await fetch(`/api/product-sales?id=${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            setToastMessage("Venda removida com sucesso.");
+            loadFinanceData(selectedDate, selectedMonth);
+          }
+        }}
+      />
+
       {/* SEÇÃO: FECHAMENTO DIÁRIO POR PROFISSIONAL */}
       <div className="space-y-4">
         <h3 className="text-xl font-serif text-white flex items-center gap-2">
@@ -1605,6 +1645,19 @@ export default function FinanceiroPage() {
         isAdmin={isAdmin}
         currentBarberId={resolvedBarberId}
         defaultDate={selectedDate}
+        onSuccess={(msg) => {
+          setToastMessage(msg);
+          loadFinanceData(selectedDate, selectedMonth);
+        }}
+      />
+      <ProductSaleModal
+        isOpen={isProductSaleModalOpen}
+        onClose={() => setIsProductSaleModalOpen(false)}
+        isAdmin={isAdmin}
+        currentBarberId={resolvedBarberId}
+        defaultBarberId={isAdmin && activeTab !== "all" ? activeTab : resolvedBarberId}
+        defaultDate={selectedDate}
+        dayAppointments={dashboardData?.appointments || []}
         onSuccess={(msg) => {
           setToastMessage(msg);
           loadFinanceData(selectedDate, selectedMonth);

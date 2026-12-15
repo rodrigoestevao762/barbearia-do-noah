@@ -20,6 +20,7 @@ import {
 } from '@/lib/appointments-store';
 import { parseBrazilDateTime, getBrazilDateAndTimeString } from '@/lib/timezone';
 import { parseExpenseRecord } from '@/lib/expenses';
+import { getAllStoredProductSales, getStoredProductSalesForDate } from '@/lib/product-sales-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -201,6 +202,26 @@ export async function GET(req: Request) {
       );
     }
 
+    // 2.1 Carrega vendas de produtos & bebidas do dia
+    let allDayProductSales: any[] = [];
+    try {
+      const dbDaySales = await prisma.productSale.findMany({
+        where: { soldAt: { gte: startOfDay, lte: endOfDay } },
+        orderBy: { soldAt: "desc" },
+      });
+      const memDaySales = getStoredProductSalesForDate(dateParam, null);
+      const sMap = new Map<string, any>();
+      (dbDaySales || []).forEach((s) => sMap.set(s.id, s));
+      (memDaySales || []).forEach((s) => {
+        if (!sMap.has(s.id)) sMap.set(s.id, s);
+      });
+      allDayProductSales = Array.from(sMap.values()).sort(
+        (a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime()
+      );
+    } catch {
+      allDayProductSales = getStoredProductSalesForDate(dateParam, null);
+    }
+
     const memAll = getAllStoredAppointments();
     const minTimestamp = Date.now() - 30 * 60 * 1000;
     const memUpcoming = memAll
@@ -228,30 +249,53 @@ export async function GET(req: Request) {
       .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
       .slice(0, 30);
 
-    // 3. DETALHAMENTO POR BARBEIRO (48% GERAL / 40% QUÍMICA · PEDRO FIGUEIRA = GESTOR)
+    // 3. DETALHAMENTO POR BARBEIRO (48% GERAL / 40% QUÍMICA + PRODUTOS 15%/20% · BEBIDAS 0% · PEDRO FIGUEIRA = GESTOR)
     const breakdown = BARBERS.map((barber) => {
       const barberApts = allDayAppointments.filter((apt) =>
         barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
       );
+      const barberSales = allDayProductSales.filter((sale) =>
+        barber.isOwner ? isOwnerBarberId(sale.barberId) : sale.barberId === barber.id
+      );
 
       const completed = barberApts.filter((apt) => apt.status === "COMPLETED");
-      let revenue = 0;
-      let commission = 0;
-      let houseShare = 0;
+      let serviceRevenue = 0;
+      let serviceCommission = 0;
+      let serviceHouseShare = 0;
       let generalRevenue = 0;
       let chemicalRevenue = 0;
 
       for (const apt of completed) {
         const split = computeAppointmentSplit(apt, Boolean(barber.isOwner));
-        revenue = round2(revenue + split.gross);
-        commission = round2(commission + split.barberShare);
-        houseShare = round2(houseShare + split.houseShare);
+        serviceRevenue = round2(serviceRevenue + split.gross);
+        serviceCommission = round2(serviceCommission + split.barberShare);
+        serviceHouseShare = round2(serviceHouseShare + split.houseShare);
         if (split.hasChemical) {
           chemicalRevenue = round2(chemicalRevenue + split.gross);
         } else {
           generalRevenue = round2(generalRevenue + split.gross);
         }
       }
+
+      let productRevenue = 0;
+      let productCommission = 0;
+      let productHouseShare = 0;
+      for (const sale of barberSales) {
+        const grossSale = round2(Number(sale.totalPrice || 0));
+        const commSale = barber.isOwner
+          ? sale.category === "BEBIDA"
+            ? 0
+            : grossSale
+          : round2(Number(sale.barberCommission || 0));
+        const houseSale = barber.isOwner ? grossSale : round2(Number(sale.houseShare || 0));
+        productRevenue = round2(productRevenue + grossSale);
+        productCommission = round2(productCommission + commSale);
+        productHouseShare = round2(productHouseShare + houseSale);
+      }
+
+      const revenue = round2(serviceRevenue + productRevenue);
+      const commission = round2(serviceCommission + productCommission);
+      const houseShare = round2(serviceHouseShare + productHouseShare);
 
       return {
         id: barber.id,
@@ -265,6 +309,11 @@ export async function GET(req: Request) {
         isOwner: Boolean(barber.isOwner),
         totalApts: barberApts.length,
         completedApts: completed.length,
+        serviceRevenue,
+        productRevenue,
+        productSalesCount: barberSales.length,
+        serviceCommission,
+        productCommission,
         revenue,
         generalRevenue,
         chemicalRevenue,
@@ -274,7 +323,9 @@ export async function GET(req: Request) {
     });
 
     const allCompleted = allDayAppointments.filter((apt) => apt.status === "COMPLETED");
-    const totalGrossShop = round2(allCompleted.reduce((acc, apt) => acc + (apt.service?.price || 0), 0));
+    const totalServicesGross = round2(allCompleted.reduce((acc, apt) => acc + (apt.service?.price || 0), 0));
+    const totalProductsGross = round2(allDayProductSales.reduce((acc, s) => acc + Number(s.totalPrice || 0), 0));
+    const totalGrossShop = round2(totalServicesGross + totalProductsGross);
     const ownerDayBreakdown = breakdown.find((b) => b.isOwner) || breakdown[0];
     const employeeDayBreakdowns = breakdown.filter((b) => !b.isOwner);
     const totalCommissionsToPay = round2(
@@ -284,7 +335,7 @@ export async function GET(req: Request) {
       (ownerDayBreakdown?.revenue || 0) +
         employeeDayBreakdowns.reduce((acc, b) => acc + b.houseShare, 0)
     );
-    const ticketMedio = allCompleted.length > 0 ? totalGrossShop / allCompleted.length : 0;
+    const ticketMedio = allCompleted.length > 0 ? totalServicesGross / allCompleted.length : 0;
 
     // 4. CÁLCULO MENSAL COMPLETO + DIA A DIA
     const monthParam = searchParams.get("month") || dateParam.slice(0, 7);
@@ -295,6 +346,7 @@ export async function GET(req: Request) {
 
     let monthAllApts: any[] = [];
     let monthExpensesList: ReturnType<typeof parseExpenseRecord>[] = [];
+    let monthProductSales: any[] = [];
 
     try {
       const dbMonthApts = await prisma.appointment.findMany({
@@ -327,6 +379,23 @@ export async function GET(req: Request) {
         orderBy: { date: "desc" },
       });
       monthExpensesList = (dbMonthExpenses || []).map(parseExpenseRecord);
+
+      const dbMonthSales = await prisma.productSale.findMany({
+        where: { soldAt: { gte: startOfMonth, lte: endOfMonth } },
+        orderBy: { soldAt: "desc" },
+      });
+      const memMonthSales = getAllStoredProductSales().filter((s) => {
+        const d = new Date(s.soldAt);
+        return d >= startOfMonth && d <= endOfMonth;
+      });
+      const msMap = new Map<string, any>();
+      (dbMonthSales || []).forEach((s) => msMap.set(s.id, s));
+      memMonthSales.forEach((s) => {
+        if (!msMap.has(s.id)) msMap.set(s.id, s);
+      });
+      monthProductSales = Array.from(msMap.values()).sort(
+        (a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime()
+      );
     } catch (_) {
       monthAllApts = getAllStoredAppointments().filter((a: any) => {
         if (!["COMPLETED", "CONFIRMED", "PENDING", "RESCHEDULE_REQUESTED"].includes(a.status)) {
@@ -339,6 +408,10 @@ export async function GET(req: Request) {
           !a.id?.includes("almir") &&
           !a.user?.name?.toLowerCase().includes("almir")
         );
+      });
+      monthProductSales = getAllStoredProductSales().filter((s) => {
+        const d = new Date(s.soldAt);
+        return d >= startOfMonth && d <= endOfMonth;
       });
     }
 
@@ -361,10 +434,16 @@ export async function GET(req: Request) {
         barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
       );
 
+      const bMonthSales = monthProductSales.filter((sale) =>
+        barber.isOwner ? isOwnerBarberId(sale.barberId) : sale.barberId === barber.id
+      );
+
       let gross = 0;
       let generalGross = 0;
       let chemicalGross = 0;
+      let productGross = 0;
       let commission = 0;
+      let productCommission = 0;
       let houseShare = 0;
 
       for (const apt of comp) {
@@ -377,6 +456,17 @@ export async function GET(req: Request) {
         } else {
           generalGross = round2(generalGross + split.gross);
         }
+      }
+
+      for (const sale of bMonthSales) {
+        const sGross = round2(Number(sale.totalPrice || 0));
+        const sComm = barber.isOwner ? 0 : round2(Number(sale.barberCommission || 0));
+        const sHouse = barber.isOwner ? sGross : round2(Number(sale.houseShare || 0));
+        gross = round2(gross + sGross);
+        productGross = round2(productGross + sGross);
+        commission = round2(commission + sComm);
+        productCommission = round2(productCommission + sComm);
+        houseShare = round2(houseShare + sHouse);
       }
 
       let expected = 0;
@@ -406,6 +496,9 @@ export async function GET(req: Request) {
         gross,
         generalGross,
         chemicalGross,
+        productGross,
+        productCommission,
+        productSalesCount: bMonthSales.length,
         expected,
         expectedCommission,
         expectedHouseShare,
@@ -463,6 +556,13 @@ export async function GET(req: Request) {
       expensesByDay.get(dStr)!.push(exp);
     });
 
+    const salesByDay = new Map<string, any[]>();
+    monthProductSales.forEach((sale) => {
+      const dStr = getBrazilDateAndTimeString(sale.soldAt).date;
+      if (!salesByDay.has(dStr)) salesByDay.set(dStr, []);
+      salesByDay.get(dStr)!.push(sale);
+    });
+
     let accStudioGross = 0;
     let accStudioNet = 0;
     const accBarberGross: Record<string, number> = {};
@@ -480,6 +580,7 @@ export async function GET(req: Request) {
 
       const dayApts = aptsByDay.get(dateStr) || [];
       const dayExps = expensesByDay.get(dateStr) || [];
+      const daySales = salesByDay.get(dateStr) || [];
 
       const comp = dayApts.filter((a: any) => a.status === "COMPLETED");
       const sched = dayApts.filter((a: any) => a.status !== "COMPLETED");
@@ -505,6 +606,10 @@ export async function GET(req: Request) {
           barber.isOwner ? isOwnerBarberId(apt.barberId) : apt.barberId === barber.id
         );
 
+        const bSales = daySales.filter((sale) =>
+          barber.isOwner ? isOwnerBarberId(sale.barberId) : sale.barberId === barber.id
+        );
+
         let bGross = 0;
         let bComm = 0;
         let bHouse = 0;
@@ -513,6 +618,14 @@ export async function GET(req: Request) {
           bGross = round2(bGross + split.gross);
           bComm = round2(bComm + split.barberShare);
           bHouse = round2(bHouse + split.houseShare);
+        }
+        for (const sale of bSales) {
+          const sGross = round2(Number(sale.totalPrice || 0));
+          const sComm = barber.isOwner ? 0 : round2(Number(sale.barberCommission || 0));
+          const sHouse = barber.isOwner ? sGross : round2(Number(sale.houseShare || 0));
+          bGross = round2(bGross + sGross);
+          bComm = round2(bComm + sComm);
+          bHouse = round2(bHouse + sHouse);
         }
 
         let bExp = 0;
@@ -595,6 +708,8 @@ export async function GET(req: Request) {
     if (isEmployee) {
       const myBarber = getBarberById(resolvedBarberId);
       const myDayApts = allDayAppointments.filter((apt) => apt.barberId === myBarber.id);
+      const myDaySales = allDayProductSales.filter((s) => s.barberId === myBarber.id);
+      const myMonthSales = monthProductSales.filter((s) => s.barberId === myBarber.id);
       const myUpcoming = upcomingAppointments.filter((apt) => apt.barberId === myBarber.id);
       const myCompleted = myDayApts.filter((apt) => apt.status === "COMPLETED");
 
@@ -605,7 +720,15 @@ export async function GET(req: Request) {
         myRev = round2(myRev + split.gross);
         myComm = round2(myComm + split.barberShare);
       }
-      const myTicket = myCompleted.length > 0 ? myRev / myCompleted.length : 0;
+      let myProductRev = 0;
+      let myProductComm = 0;
+      for (const s of myDaySales) {
+        myProductRev = round2(myProductRev + Number(s.totalPrice || 0));
+        myProductComm = round2(myProductComm + Number(s.barberCommission || 0));
+      }
+      myRev = round2(myRev + myProductRev);
+      myComm = round2(myComm + myProductComm);
+      const myTicket = myCompleted.length > 0 ? (myRev - myProductRev) / myCompleted.length : 0;
 
       const myDayRow = breakdown.find((b) => b.id === myBarber.id) || {
         id: myBarber.id,
@@ -648,6 +771,10 @@ export async function GET(req: Request) {
         completedCount: myCompleted.length,
         clientsCount: myDayApts.length,
         appointments: myDayApts,
+        productSales: myDaySales,
+        monthProductSales: myMonthSales,
+        productRevenue: myProductRev,
+        productCommission: myProductComm,
         upcomingAppointments: myUpcoming,
         barberBreakdown: [{ ...myDayRow, houseShare: 0 }],
         barbersList: [myBarber],
@@ -745,8 +872,23 @@ export async function GET(req: Request) {
 
       todayCount: displayAppointments.length,
       completedCount: displayAppointments.filter((a) => a.status === "COMPLETED").length,
-      clientsCount: displayAppointments.length,
+        clientsCount: displayAppointments.length,
       appointments: displayAppointments,
+      productSales: barberFilterParam === "all"
+        ? allDayProductSales
+        : allDayProductSales.filter((s) =>
+            isOwnerBarberId(barberFilterParam)
+              ? isOwnerBarberId(s.barberId)
+              : s.barberId === barberFilterParam
+          ),
+      monthProductSales: barberFilterParam === "all"
+        ? monthProductSales
+        : monthProductSales.filter((s) =>
+            isOwnerBarberId(barberFilterParam)
+              ? isOwnerBarberId(s.barberId)
+              : s.barberId === barberFilterParam
+          ),
+      productRevenue: totalProductsGross,
       upcomingAppointments: displayUpcoming,
       barberBreakdown: breakdown,
       barbersList: BARBERS,

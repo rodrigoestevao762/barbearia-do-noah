@@ -5,6 +5,7 @@ import { Calendar, ChevronRight, ChevronLeft, Menu, X, Scissors, Star, MapPin, C
 import { useState, useEffect, useRef, ReactNode } from "react";
 import Link from "next/link";
 import BookingModal from "@/components/BookingModal";
+import ProdutosEBebidasSection from "@/components/ProdutosEBebidasSection";
 import ExperienciaSection from "@/components/ExperienciaSection";
 import NossaAreaSection from "@/components/NossaAreaSection";
 import LogoPedroFigueira from "@/components/LogoPedroFigueira";
@@ -160,6 +161,10 @@ export default function Home() {
             Serviços
             <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#DFBA73] transition-all duration-300 group-hover:w-full"></span>
           </a>
+          <a href="#produtos" className="hover:text-[#DFBA73] transition-colors relative group py-1">
+            Produtos
+            <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#DFBA73] transition-all duration-300 group-hover:w-full"></span>
+          </a>
           <a href="#experiencia" className="hover:text-[#DFBA73] transition-colors relative group py-1">
             A Experiência
             <span className="absolute -bottom-2 left-0 w-0 h-[1px] bg-[#DFBA73] transition-all duration-300 group-hover:w-full"></span>
@@ -242,6 +247,21 @@ export default function Home() {
                   <div>
                     <span className="text-base font-serif text-white block">Serviços & Planos</span>
                     <span className="text-[11px] text-gray-400 font-light">Cortes, barba, combos e pacotes mensais</span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-500" />
+              </a>
+
+              <a
+                href="#produtos"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/5 hover:border-[#DFBA73]/40 active:bg-[#DFBA73]/10 flex items-center justify-between transition-all"
+              >
+                <div className="flex items-center gap-3.5">
+                  <span className="text-xs font-mono font-bold text-[#DFBA73] w-6 h-6 rounded-lg bg-[#DFBA73]/10 flex items-center justify-center border border-[#DFBA73]/30">02</span>
+                  <div>
+                    <span className="text-base font-serif text-white block">Produtos &amp; Bebidas</span>
+                    <span className="text-[11px] text-gray-400 font-light">Pomadas, shampoos, minoxidil e bebidas geladas</span>
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-gray-500" />
@@ -727,6 +747,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <ProdutosEBebidasSection />
 
       <ExperienciaSection />
 
