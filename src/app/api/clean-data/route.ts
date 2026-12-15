@@ -1,17 +1,28 @@
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { resolveSessionStaffAccess } from "@/lib/wallet";
+import { constantTimeEqual, getRequiredEnvSecret } from "@/lib/security";
 import prisma from "@/lib/prisma";
 import { BARBERS } from "@/lib/barbers";
 import { clearAllStoredData } from "@/lib/appointments-store";
 import { clearAllStoredUsersExceptAdmin } from "@/lib/users-store";
 
-export async function GET(req: Request) {
-  // Proteção de segurança: apenas requisições com chave de autorização podem executar limpeza
-  const authHeader = req.headers.get("authorization");
-  const secretParam = new URL(req.url).searchParams.get("key");
-  const expectedSecret = process.env.NEXTAUTH_SECRET || "super-secret-pedro-figueira-key-2026";
+export async function POST(req: Request) {
+  // Segurança máxima: operação destrutiva exige sessão ativa do Gestor + segredo no cabeçalho
+  const expectedSecret = getRequiredEnvSecret();
+  const headerSecret = req.headers.get("x-admin-secret") || "";
+  const session = await getServerSession(authOptions);
+  const { isAdmin } = resolveSessionStaffAccess(session);
 
-  if (authHeader !== `Bearer ${expectedSecret}` && secretParam !== expectedSecret) {
-    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
+  if (
+    !expectedSecret ||
+    !session?.user ||
+    !isAdmin ||
+    !headerSecret ||
+    !constantTimeEqual(headerSecret, expectedSecret)
+  ) {
+    return NextResponse.json({ error: "Acesso não autorizado." }, { status: 403 });
   }
 
   try {

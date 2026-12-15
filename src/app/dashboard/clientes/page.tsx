@@ -67,7 +67,10 @@ export default async function ClientesPage() {
     });
 
     dbAppointments = await prisma.appointment.findMany({
-      include: { service: true, user: true },
+      include: {
+        service: true,
+        user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+      },
       orderBy: { date: 'desc' },
     });
   } catch (_) {}

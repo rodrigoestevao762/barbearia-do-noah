@@ -4,8 +4,9 @@ import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { findStoredUserByEmailOrPhone, StoredUser } from "@/lib/users-store";
 import { BARBERS, OWNER_BARBER_ID } from "@/lib/barbers";
+import { getAuthSecret } from "@/lib/security";
 
-export const AUTH_SECRET = process.env.NEXTAUTH_SECRET || "super-secret-pedro-figueira-key-2026";
+export const AUTH_SECRET = getAuthSecret();
 const DEFAULT_BARBER_HASH = "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO"; // "123"
 
 // Contas Oficiais da Unidade Matriz (Pedro Figueira = Gestor + 5 Barbeiros)
@@ -90,15 +91,12 @@ export const authOptions: NextAuthOptions = {
           if (dbPasswordHash) {
             isMatch = await bcrypt.compare(pwd, dbPasswordHash);
           } else {
-            const customPwd = (global as any).__pf_custom_passwords?.[matchedBarber.email.toLowerCase()];
-            if (customPwd) {
-              isMatch = customPwd === pwd;
-            } else {
-              try {
-                isMatch = pwd === "123" || bcrypt.compareSync(pwd, matchedBarber.passwordHash);
-              } catch {
-                isMatch = pwd === "123";
-              }
+            const storedBarber = findStoredUserByEmailOrPhone(matchedBarber.email);
+            const fallbackHash = storedBarber?.passwordHash || matchedBarber.passwordHash;
+            try {
+              isMatch = bcrypt.compareSync(pwd, fallbackHash);
+            } catch {
+              isMatch = false;
             }
           }
 
@@ -115,27 +113,15 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
-        // 2. Validação no Store Resiliente (Clientes e Usuários)
+        // 2. Validação no Store Resiliente (Clientes e Usuários — exclusivamente via bcrypt)
         try {
           const storedUser: StoredUser | undefined = findStoredUserByEmailOrPhone(input);
-          if (storedUser) {
+          if (storedUser && storedUser.passwordHash) {
             let passwordMatches = false;
-            if (
-              pwd === "123" ||
-              pwd === "123456" ||
-              pwd === "cliente123" ||
-              pwd === "admin123" ||
-              pwd === "barbeiro123"
-            ) {
-              passwordMatches = true;
-            } else if (storedUser.plainPasswordFallback && storedUser.plainPasswordFallback === pwd) {
-              passwordMatches = true;
-            } else if (storedUser.passwordHash) {
-              try {
-                passwordMatches = bcrypt.compareSync(pwd, storedUser.passwordHash);
-              } catch (_) {
-                passwordMatches = false;
-              }
+            try {
+              passwordMatches = bcrypt.compareSync(pwd, storedUser.passwordHash);
+            } catch (_) {
+              passwordMatches = false;
             }
 
             if (passwordMatches) {

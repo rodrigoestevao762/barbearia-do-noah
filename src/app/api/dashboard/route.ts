@@ -166,7 +166,11 @@ export async function GET(req: Request) {
     try {
       const dbAppointments = await prisma.appointment.findMany({
         where: { date: { gte: startOfDay, lte: endOfDay } },
-        include: { service: true, user: true, barber: true },
+        include: {
+          service: true,
+          user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+          barber: true,
+        },
         orderBy: { date: "asc" },
       });
 
@@ -196,7 +200,11 @@ export async function GET(req: Request) {
           date: { gte: new Date() },
           status: { in: ["PENDING", "CONFIRMED"] },
         },
-        include: { service: true, user: true, barber: true },
+        include: {
+          service: true,
+          user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+          barber: true,
+        },
         orderBy: { date: "asc" },
         take: 25,
       });

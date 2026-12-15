@@ -1,26 +1,37 @@
 import crypto from "crypto";
+import { getAuthSecret } from "@/lib/security";
 
-const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hora
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutos
 
 function getTokenSecret(): string {
-  return process.env.NEXTAUTH_SECRET || "super-secret-pedro-figueira-key-2026";
+  return process.env.NEXTAUTH_SECRET?.trim() || getAuthSecret();
+}
+
+export function computePasswordStateFingerprint(passwordHash?: string | null): string {
+  return crypto
+    .createHmac("sha256", getTokenSecret())
+    .update(passwordHash || "no-password-hash")
+    .digest("base64url")
+    .slice(0, 12);
 }
 
 interface ResetTokenPayload {
   email: string;
   iat: number;
   exp: number;
+  fp?: string;
 }
 
 /**
- * Gera token HMAC-SHA256 stateless para redefinição de senha compatível com ambientes serverless.
+ * Gera token HMAC-SHA256 stateless de uso único (vinculado ao fingerprint da senha atual).
  */
-export function createPasswordResetToken(email: string): string {
+export function createPasswordResetToken(email: string, passwordStateHash?: string | null): string {
   const now = Date.now();
   const payload: ResetTokenPayload = {
     email: email.trim().toLowerCase(),
     iat: now,
     exp: now + RESET_TOKEN_TTL_MS,
+    fp: computePasswordStateFingerprint(passwordStateHash),
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const signature = crypto
@@ -34,8 +45,9 @@ export function createPasswordResetToken(email: string): string {
  * Valida assinatura HMAC e expiração do token de redefinição de senha.
  */
 export function verifyPasswordResetToken(
-  token: string
-): { valid: true; email: string; iat: number } | { valid: false; error: string } {
+  token: string,
+  currentPasswordStateHash?: string | null
+): { valid: true; email: string; iat: number; fp?: string } | { valid: false; error: string } {
   const parts = String(token || "").split(".");
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
     return {
@@ -78,10 +90,22 @@ export function verifyPasswordResetToken(
       };
     }
 
+    if (
+      parsed.fp &&
+      currentPasswordStateHash !== undefined &&
+      parsed.fp !== computePasswordStateFingerprint(currentPasswordStateHash)
+    ) {
+      return {
+        valid: false,
+        error: "Este link de redefinição já foi utilizado ou invalidado. Solicite um novo link.",
+      };
+    }
+
     return {
       valid: true,
       email: parsed.email.trim().toLowerCase(),
       iat: parsed.iat,
+      fp: parsed.fp,
     };
   } catch {
     return {

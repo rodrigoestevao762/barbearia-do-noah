@@ -8,6 +8,13 @@ import { refundAppointmentWalletIfNeeded } from "@/lib/wallet";
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json(
+        { error: "Autenticação obrigatória para cancelar agendamentos." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const { id } = body;
 
@@ -20,7 +27,11 @@ export async function POST(req: Request) {
     try {
       apt = await prisma.appointment.findUnique({
         where: { id },
-        include: { barber: true, service: true, user: true },
+        include: {
+          barber: true,
+          service: true,
+          user: { select: { id: true, name: true, email: true, phone: true } },
+        },
       });
     } catch (_) {}
 
@@ -32,22 +43,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Agendamento não encontrado" }, { status: 404 });
     }
 
-    // Proteção de permissão: clientes só podem cancelar seus próprios agendamentos
-    if (session) {
-      const userRole = (session.user as any)?.role;
-      const userId = (session.user as any)?.id;
-      const userEmail = session.user?.email?.toLowerCase();
-      const userPhone = (session.user as any)?.phone?.replace(/\D/g, "");
-      const aptPhone = apt.user?.phone?.replace(/\D/g, "");
-      const isOwner =
-        userRole === "ADMIN" ||
-        userRole === "BARBER" ||
-        apt.userId === userId ||
-        (apt.user?.email && apt.user.email.toLowerCase() === userEmail) ||
-        (userPhone && aptPhone && (aptPhone.includes(userPhone) || userPhone.includes(aptPhone)));
-      if (!isOwner) {
-        return NextResponse.json({ error: "Você não tem permissão para cancelar este agendamento." }, { status: 403 });
-      }
+    // Proteção de permissão obrigatória: somente o próprio cliente, barbeiro ou gestor
+    const userRole = (session.user as any)?.role;
+    const userId = (session.user as any)?.id;
+    const userEmail = session.user?.email?.toLowerCase();
+    const userPhone = (session.user as any)?.phone?.replace(/\D/g, "");
+    const aptPhone = apt.user?.phone?.replace(/\D/g, "");
+    const isOwner =
+      userRole === "ADMIN" ||
+      userRole === "BARBER" ||
+      apt.userId === userId ||
+      (apt.user?.email && apt.user.email.toLowerCase() === userEmail) ||
+      (userPhone && aptPhone && (aptPhone.includes(userPhone) || userPhone.includes(aptPhone)));
+    if (!isOwner) {
+      return NextResponse.json({ error: "Você não tem permissão para cancelar este agendamento." }, { status: 403 });
     }
 
     // Verifica a regra dos 30 minutos a partir da criação

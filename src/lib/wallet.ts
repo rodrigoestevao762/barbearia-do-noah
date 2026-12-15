@@ -95,7 +95,10 @@ export async function refundAppointmentWalletIfNeeded(appointmentId: string, act
     return await prisma.$transaction(async (tx) => {
       const apt = await tx.appointment.findUnique({
         where: { id: appointmentId },
-        include: { user: true, service: true },
+        include: {
+          user: { select: { id: true, name: true, email: true, phone: true } },
+          service: true,
+        },
       });
       if (!apt || !apt.walletUsed || apt.walletUsed <= 0) return 0;
 

@@ -2,13 +2,22 @@ import { NextResponse } from "next/server";
 import { BARBERS } from "@/lib/barbers";
 import { sendPasswordResetEmail } from "@/lib/resend";
 import { createPasswordResetToken } from "@/lib/reset-token";
+import { findStoredUserByEmailOrPhone } from "@/lib/users-store";
+import { resolveSafeSiteOrigin } from "@/lib/security";
 import prisma from "@/lib/prisma";
+
+const NEUTRAL_RESPONSE = {
+  success: true,
+  emailSent: true,
+  message:
+    "Se o e-mail estiver cadastrado no sistema, enviaremos as instruções de redefinição em instantes.",
+};
 
 export async function POST(req: Request) {
   try {
     const { email } = await req.json();
 
-    if (!email || !email.includes("@")) {
+    if (!email || typeof email !== "string" || !email.includes("@")) {
       return NextResponse.json(
         { error: "Por favor, informe um endereço de e-mail válido." },
         { status: 400 }
@@ -17,34 +26,44 @@ export async function POST(req: Request) {
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // Localiza o usuário correspondente (equipe oficial da Matriz ou cliente cadastrado)
-    let userName = "Cliente VIP";
+    // Localiza usuário oficial ou cliente cadastrado (evita spam/enumeração para e-mails inexistentes)
+    let userName: string | null = null;
+    let currentHash: string | null = null;
     const matchedBarber = BARBERS.find((b) => b.email.toLowerCase() === cleanEmail);
 
     if (matchedBarber) {
       userName = matchedBarber.name;
-    } else {
-      try {
-        const dbUser = await prisma.user.findUnique({
-          where: { email: cleanEmail },
-          select: { name: true },
-        });
-        if (dbUser?.name) {
-          userName = dbUser.name;
-        }
-      } catch {
-        // Fallback silencioso para manter o fluxo resiliente
+      currentHash = findStoredUserByEmailOrPhone(cleanEmail)?.passwordHash || null;
+    }
+
+    try {
+      const dbUser = await prisma.user.findUnique({
+        where: { email: cleanEmail },
+        select: { name: true, password: true },
+      });
+      if (dbUser) {
+        if (!userName) userName = dbUser.name || "Cliente VIP";
+        if (dbUser.password) currentHash = dbUser.password;
+      }
+    } catch {
+      // Fallback silencioso para store local
+    }
+
+    if (!userName) {
+      const stored = findStoredUserByEmailOrPhone(cleanEmail);
+      if (stored) {
+        userName = stored.name;
+        currentHash = stored.passwordHash;
       }
     }
 
-    const token = createPasswordResetToken(cleanEmail);
-    const reqOrigin = req.headers.get("origin");
-    const origin = (
-      (reqOrigin && reqOrigin.startsWith("http") ? reqOrigin : null) ||
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      process.env.NEXTAUTH_URL ||
-      "https://pedrofigueirabarbearia.com.br"
-    ).replace(/\/$/, "");
+    if (!userName) {
+      // Resposta neutra para prevenir enumeração de contas e envio de spam via Resend
+      return NextResponse.json(NEUTRAL_RESPONSE);
+    }
+
+    const token = createPasswordResetToken(cleanEmail, currentHash);
+    const origin = resolveSafeSiteOrigin(req.headers.get("origin"));
     const resetUrl = `${origin}/recuperar-senha?token=${encodeURIComponent(token)}`;
 
     const resendResult = await sendPasswordResetEmail({
@@ -67,7 +86,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       emailSent: Boolean(resendResult.success && !("simulated" in resendResult && resendResult.simulated)),
-      message: "Instruções de redefinição de senha enviadas com sucesso.",
+      message: NEUTRAL_RESPONSE.message,
     });
   } catch (error: any) {
     console.error("Erro em forgot-password:", error);

@@ -20,7 +20,11 @@ export async function GET() {
         where: {
           ...(userRole === 'BARBER' && userBarberId ? { barberId: userBarberId } : {}),
         },
-        include: { service: true, user: true, barber: true },
+        include: {
+          service: true,
+          user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+          barber: true,
+        },
         orderBy: { date: 'asc' }
       });
     } catch (dbErr) {

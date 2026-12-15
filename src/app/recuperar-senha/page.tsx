@@ -27,8 +27,8 @@ function ResetPasswordForm() {
       return;
     }
 
-    if (newPassword.length < 3) {
-      setError("A senha deve ter no mínimo 3 caracteres.");
+    if (newPassword.length < 6) {
+      setError("A senha deve ter no mínimo 6 caracteres.");
       return;
     }
 

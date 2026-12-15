@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { BARBERS, OWNER_BARBER_ID, isOwnerBarberId, getBarberById } from '@/lib/barbers';
 import { OFFICIAL_SERVICES, getServiceById, buildCombinedService } from '@/lib/services';
 import { addStoredAppointment, getAllStoredAppointments, getAppointmentsForDate } from '@/lib/appointments-store';
-import { upsertStoredUser } from '@/lib/users-store';
+import { upsertStoredUser, findStoredUserByEmailOrPhone } from '@/lib/users-store';
 import { getBrazilNow, getBrazilDateAndTimeString, parseBrazilDateTime, formatAptTimeToHHMM } from '@/lib/timezone';
 import { checkDayStatusDB, getDayScheduleDB, getBarberDayScheduleDB } from '@/lib/studio-schedule';
 import { isBarberAvailable } from '@/lib/barber-availability';
@@ -17,6 +17,10 @@ import { round2 } from '@/lib/wallet';
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);
+    const sessionUser = session?.user as any;
+    const sessionRole = sessionUser?.role;
+    const isStaff = sessionRole === "ADMIN" || sessionRole === "BARBER";
+
     const body = await req.json();
     let { 
       serviceId, 
@@ -34,7 +38,19 @@ export async function POST(req: Request) {
       walletAmountToUse,
     } = body;
 
-    const appointmentStatus = reqStatus || (isWalkIn ? "COMPLETED" : "PENDING");
+    if ((Boolean(isWalkIn) || Boolean(reqStatus)) && !isStaff) {
+      return NextResponse.json(
+        { error: "Apenas barbeiros autenticados ou o gestor podem lançar atendimentos de balcão ou alterar o status." },
+        { status: 403 }
+      );
+    }
+
+    type AllowedBookingStatus = "PENDING" | "CONFIRMED" | "COMPLETED";
+    const ALLOWED_STATUSES = new Set<AllowedBookingStatus>(["PENDING", "CONFIRMED", "COMPLETED"]);
+    const rawReqStatus = reqStatus ? (String(reqStatus) as AllowedBookingStatus) : null;
+    const safeReqStatus: AllowedBookingStatus | null =
+      rawReqStatus && ALLOWED_STATUSES.has(rawReqStatus) ? rawReqStatus : null;
+    const appointmentStatus: AllowedBookingStatus = safeReqStatus || (isWalkIn ? "COMPLETED" : "PENDING");
 
     // 1. Identifica e valida o Barbeiro Oficial
     let assignedBarber = getBarberById(barberId);
@@ -150,8 +166,12 @@ export async function POST(req: Request) {
     const displayWalkInName = clientName?.trim() || "Cliente Balcão";
 
     // 3. PERSISTÊNCIA GARANTIDA NO STORE RESILIENTE
-    // Clientes cadastrados (online): cria/atualiza conta oficial CLIENT.
-    // Clientes de balcão (isWalkIn): NÃO criam conta nem pesam o banco de clientes cadastrados.
+    // Segurança: nunca sobrescreve senha/dados de cliente já existente sem autenticação.
+    const existingStoredClient =
+      !isWalkIn && (formattedEmail || cleanPhone)
+        ? findStoredUserByEmailOrPhone(formattedEmail || cleanPhone)
+        : undefined;
+
     const persistentClient = isWalkIn
       ? {
           id: "balcao-sistema",
@@ -159,12 +179,14 @@ export async function POST(req: Request) {
           email: formattedEmail,
           phone: cleanPhone || rawPhone || "",
         }
-      : upsertStoredUser({
+      : existingStoredClient ||
+        upsertStoredUser({
           name: clientName?.trim() || "Cliente VIP",
           email: formattedEmail,
           phone: cleanPhone || rawPhone,
           password: finalPassword,
           role: "CLIENT",
+          allowPasswordUpdate: false,
         });
 
     const storedAppointment = addStoredAppointment({
@@ -194,6 +216,7 @@ export async function POST(req: Request) {
     let dbAppointment: any = null;
     let walletUsed = 0;
     let effectivePaymentMethod = paymentMethod || "PIX";
+    let isNewClientAccount = !isWalkIn && !existingStoredClient;
 
     try {
       // 4.1 Sincroniza Barbeiro
@@ -259,30 +282,22 @@ export async function POST(req: Request) {
             phone: null,
           },
         });
+      } else if (existingDbClient) {
+        // Segurança: nunca sobrescreve senha, e-mail ou telefone de conta existente em agendamento público
+        isNewClientAccount = false;
+        dbClient = existingDbClient;
       } else {
         const hashedPassword = await bcrypt.hash(finalPassword, 10);
-        if (existingDbClient) {
-          dbClient = await prisma.user.update({
-            where: { id: existingDbClient.id },
-            data: {
-              name: persistentClient.name,
-              email: formattedEmail || existingDbClient.email,
-              phone: cleanPhone || existingDbClient.phone,
-              password: hashedPassword,
-            },
-          });
-        } else {
-          dbClient = await prisma.user.create({
-            data: {
-              id: persistentClient.id,
-              name: persistentClient.name,
-              phone: cleanPhone || null,
-              email: formattedEmail || null,
-              password: hashedPassword,
-              role: "CLIENT",
-            },
-          });
-        }
+        dbClient = await prisma.user.create({
+          data: {
+            id: persistentClient.id,
+            name: persistentClient.name,
+            phone: cleanPhone || null,
+            email: formattedEmail || null,
+            password: hashedPassword,
+            role: "CLIENT",
+          },
+        });
       }
 
       // 4.4 Verifica se cliente autenticado (ou equipe) optou por descontar saldo confirmado
@@ -382,7 +397,7 @@ export async function POST(req: Request) {
       const displayDate = `${day}/${month}/${year}`;
       const displayTime = requestedBrazil.time;
 
-      // 5.1 Envia confirmação com credenciais de acesso VIP apenas para cliente cadastrado online
+      // 5.1 Envia confirmação com credenciais apenas para nova conta criada (nunca reenvia para terceiros)
       if (!isWalkIn && formattedEmail) {
         sendAppointmentConfirmationEmail({
           to: formattedEmail,
@@ -395,7 +410,7 @@ export async function POST(req: Request) {
           appointmentTime: displayTime,
           paymentMethod: effectivePaymentMethod,
           clientEmail: formattedEmail,
-          clientPassword: clientPassword || undefined,
+          clientPassword: isNewClientAccount ? clientPassword || undefined : undefined,
         }).catch((err) => console.error("Erro assíncrono envio e-mail cliente:", err));
       }
 
@@ -417,24 +432,33 @@ export async function POST(req: Request) {
       console.error("Aviso: Falha não-bloqueante no envio de notificações:", emailErr);
     }
 
+    const publicBarber = {
+      id: assignedBarber.id,
+      name: assignedBarber.name,
+      avatar: assignedBarber.avatar,
+      specialty: assignedBarber.specialty,
+      phone: assignedBarber.phone,
+      phoneDisplay: assignedBarber.phoneDisplay,
+    };
+
     return NextResponse.json({
       success: true,
-      message: "Agendamento e conta de cliente VIP criados com sucesso!",
+      message: "Agendamento realizado com sucesso!",
       walletUsed,
       paymentMethod: effectivePaymentMethod,
       appointment: {
-        ...(dbAppointment || storedAppointment),
+        id: dbAppointment?.id || storedAppointment.id,
+        date: dbAppointment?.date || storedAppointment.date,
+        status: dbAppointment?.status || storedAppointment.status,
         walletUsed,
         paymentMethod: effectivePaymentMethod,
-        barber: assignedBarber,
+        barber: publicBarber,
         service: matchedService,
       },
-      barber: assignedBarber,
+      barber: publicBarber,
       client: {
         id: persistentClient.id,
         name: persistentClient.name,
-        email: persistentClient.email,
-        phone: persistentClient.phone,
       },
       dbPersisted: dbSuccess,
     });
@@ -448,19 +472,35 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
-    const userRole = (session?.user as any)?.role;
-    const userBarberId = (session?.user as any)?.barberId as string | undefined;
-    const userEmail = session?.user?.email?.toLowerCase();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    }
+
+    const sessionUser = session.user as any;
+    const userRole = sessionUser.role;
+    const userId = sessionUser.id as string | undefined;
+    const userBarberId = sessionUser.barberId as string | undefined;
+    const userEmail = session.user.email?.toLowerCase();
+    const userPhone = sessionUser.phone?.replace(/\D/g, "") || "";
     const resolvedBarberId = userBarberId || BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id || null;
     const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && Boolean(resolvedBarberId) && !isOwnerBarberId(resolvedBarberId));
+    const isOwnerAdmin = userRole === "ADMIN" && !isEmployee;
 
     const { searchParams } = new URL(req.url);
     const limitParam = searchParams.get("limit");
-    const limit = limitParam ? parseInt(limitParam, 10) : 50;
+    const rawLimit = limitParam ? parseInt(limitParam, 10) : 50;
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 50;
 
     const whereClause: any = {};
     if (isEmployee && resolvedBarberId) {
       whereClause.barberId = resolvedBarberId;
+    } else if (!isOwnerAdmin) {
+      // Cliente autenticado vê somente os próprios agendamentos
+      whereClause.OR = [
+        ...(userId ? [{ userId }] : []),
+        ...(userEmail ? [{ user: { email: userEmail } }] : []),
+        ...(userPhone ? [{ user: { phone: userPhone } }] : []),
+      ];
     }
 
     let dbApts: any[] = [];
@@ -469,13 +509,24 @@ export async function GET(req: Request) {
         where: whereClause,
         take: limit,
         orderBy: { date: "desc" },
-        include: { service: true, user: true, barber: true },
+        include: {
+          service: true,
+          user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+          barber: true,
+        },
       });
     } catch (_) {}
 
     const memApts = getAllStoredAppointments().filter((a: any) => {
+      if (isOwnerAdmin) return true;
       if (isEmployee && resolvedBarberId) return a.barberId === resolvedBarberId;
-      return true;
+      const aptPhone = a.user?.phone?.replace(/\D/g, "") || "";
+      return (
+        a.userId === userId ||
+        a.user?.id === userId ||
+        (userEmail && a.user?.email?.toLowerCase() === userEmail) ||
+        (userPhone && aptPhone && (aptPhone.includes(userPhone) || userPhone.includes(aptPhone)))
+      );
     });
 
     const map = new Map<string, any>();

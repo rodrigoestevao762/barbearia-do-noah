@@ -1,6 +1,9 @@
 "use server";
 
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { resolveSessionStaffAccess } from "@/lib/wallet";
 import {
   BARBERS,
   GENERAL_BARBER_RATE,
@@ -106,6 +109,12 @@ function computeFechamentoSummary(
 
 export async function getFechamentoData(dateStr?: string) {
   try {
+    const session = await getServerSession(authOptions);
+    const { isAdmin, isEmployee } = resolveSessionStaffAccess(session);
+    if (!session?.user || (!isAdmin && !isEmployee)) {
+      throw new Error("Acesso não autorizado ao fechamento.");
+    }
+
     const targetDateStr = dateStr || getLocalDateString();
     const start = new Date(`${targetDateStr}T00:00:00-03:00`);
     const end = new Date(`${targetDateStr}T23:59:59.999-03:00`);
@@ -174,6 +183,12 @@ export async function closeCashRegister(data: {
   dateStr: string;
 }) {
   try {
+    const session = await getServerSession(authOptions);
+    const { isAdmin } = resolveSessionStaffAccess(session);
+    if (!session?.user || !isAdmin) {
+      return { success: false, error: "Apenas o gestor Pedro Figueira pode fechar o caixa." };
+    }
+
     const closingDate = new Date(`${data.dateStr}T23:59:59-03:00`);
 
     try {

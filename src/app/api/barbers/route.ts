@@ -18,6 +18,10 @@ import { getBrazilNow } from "@/lib/timezone";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  const session = await getServerSession(authOptions);
+  const userRole = (session?.user as any)?.role;
+  const canViewInternal = userRole === "ADMIN" || userRole === "BARBER";
+
   const { searchParams } = new URL(req.url);
   const dateParam = searchParams.get("date") || getBrazilNow().date;
 
@@ -26,10 +30,23 @@ export async function GET(req: Request) {
   const todayBrazil = getBrazilNow().date;
   const barbersWithStatus = await Promise.all(
     BARBERS.map(async (b) => {
+      const publicFields = {
+        id: b.id,
+        name: b.name,
+        phone: b.phone,
+        phoneDisplay: b.phoneDisplay,
+        role: b.role,
+        specialty: b.specialty,
+        avatar: b.avatar,
+        bio: b.bio,
+        isOwner: b.isOwner,
+      };
+      const baseBarber = canViewInternal ? { ...b } : publicFields;
+
       const upcomingDaysOff = await getUpcomingDaysOffDB(b.id, todayBrazil);
       if (b.isOwner) {
         return {
-          ...b,
+          ...baseBarber,
           isAvailable: !studioSchedule.isClosed,
           isDateClosed: studioSchedule.isClosed,
           isDayOff: studioSchedule.isClosed,
@@ -47,7 +64,7 @@ export async function GET(req: Request) {
       const bSchedule = await getBarberDayScheduleDB(b.id, dateParam);
       const isOff = studioSchedule.isClosed || bSchedule.isClosed || isBarberOff(b.id, dateParam);
       return {
-        ...b,
+        ...baseBarber,
         isAvailable: !isOff,
         isDateClosed: isOff,
         isDayOff: isOff,

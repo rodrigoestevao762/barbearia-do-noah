@@ -3,70 +3,100 @@ import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { verifyPasswordResetToken } from "@/lib/reset-token";
 import { BARBERS } from "@/lib/barbers";
-
-declare global {
-  var __pf_custom_passwords: Record<string, string> | undefined;
-}
-
-if (!global.__pf_custom_passwords) {
-  global.__pf_custom_passwords = {};
-}
+import { findStoredUserByEmailOrPhone, updateStoredUserPasswordHash } from "@/lib/users-store";
 
 export async function POST(req: Request) {
   try {
     const { token, newPassword } = await req.json();
 
-    if (!token || !newPassword || newPassword.length < 3) {
+    if (!token || typeof token !== "string" || !newPassword || typeof newPassword !== "string") {
       return NextResponse.json(
-        { error: "Dados inválidos ou senha muito curta (mínimo 3 caracteres)." },
+        { error: "Token ou senha inválidos." },
         { status: 400 }
       );
     }
 
-    const verified = verifyPasswordResetToken(token);
+    const cleanNewPassword = newPassword.trim();
+    if (cleanNewPassword.length < 6 || cleanNewPassword.length > 128) {
+      return NextResponse.json(
+        { error: "A nova senha deve ter entre 6 e 128 caracteres." },
+        { status: 400 }
+      );
+    }
+
+    // 1. Verifica assinatura e expiração básica do token
+    const preCheck = verifyPasswordResetToken(token);
+    if (!preCheck.valid) {
+      return NextResponse.json({ error: preCheck.error }, { status: 400 });
+    }
+
+    const userEmail = preCheck.email;
+    const matchedBarber = BARBERS.find((b) => b.email.toLowerCase() === userEmail);
+    const storedUser = findStoredUserByEmailOrPhone(userEmail);
+
+    let existingDbUser: { id: string; password: string | null; updatedAt: Date } | null = null;
+    try {
+      existingDbUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: { equals: userEmail, mode: "insensitive" } },
+            ...(matchedBarber ? [{ id: matchedBarber.id }] : []),
+          ],
+        },
+        select: { id: true, password: true, updatedAt: true },
+      });
+    } catch {
+      existingDbUser = null;
+    }
+
+    if (!existingDbUser && !matchedBarber && !storedUser) {
+      return NextResponse.json(
+        { error: "Conta não encontrada para redefinição." },
+        { status: 404 }
+      );
+    }
+
+    // 2. Validação de uso único contra fingerprint da senha atual + updatedAt
+    const currentHash = existingDbUser?.password || storedUser?.passwordHash || null;
+    const verified = verifyPasswordResetToken(token, currentHash);
     if (!verified.valid) {
       return NextResponse.json({ error: verified.error }, { status: 400 });
     }
 
-    const userEmail = verified.email;
-    const matchedBarber = BARBERS.find((b) => b.email.toLowerCase() === userEmail);
+    if (existingDbUser && existingDbUser.updatedAt.getTime() > verified.iat + 2000) {
+      return NextResponse.json(
+        { error: "Este link já foi utilizado ou expirou. Solicite um novo link de recuperação." },
+        { status: 400 }
+      );
+    }
 
-    // Verifica uso único comparando iat do token com última atualização do usuário no banco
+    const hashedPassword = await bcrypt.hash(cleanNewPassword, 12);
+
     try {
-      const existingUser = await prisma.user.findFirst({
-        where: {
-          OR: [
-            { email: { equals: userEmail, mode: "insensitive" } },
-            ...(matchedBarber ? [{ id: matchedBarber.id }] : []),
-          ],
-        },
-        select: { id: true, updatedAt: true },
-      });
-
-      if (existingUser && existingUser.updatedAt.getTime() > verified.iat + 2000) {
-        return NextResponse.json(
-          { error: "Este link já foi utilizado ou expirou. Solicite um novo link de recuperação." },
-          { status: 400 }
-        );
+      if (existingDbUser) {
+        await prisma.user.update({
+          where: { id: existingDbUser.id },
+          data: { password: hashedPassword },
+        });
+      } else if (matchedBarber) {
+        await prisma.user.upsert({
+          where: { id: matchedBarber.id },
+          update: { password: hashedPassword, email: matchedBarber.email },
+          create: {
+            id: matchedBarber.id,
+            name: matchedBarber.name,
+            email: matchedBarber.email,
+            phone: matchedBarber.phone,
+            role: matchedBarber.role,
+            password: hashedPassword,
+          },
+        });
       }
-
-      const hashedPassword = await bcrypt.hash(newPassword, 10);
-      await prisma.user.updateMany({
-        where: {
-          OR: [
-            { email: { equals: userEmail, mode: "insensitive" } },
-            ...(matchedBarber ? [{ id: matchedBarber.id }] : []),
-          ],
-        },
-        data: { password: hashedPassword },
-      });
     } catch (dbErr) {
-      console.warn("DB indisponível ao redefinir senha, mantendo fallback em memória:", dbErr);
+      console.warn("DB indisponível ao redefinir senha, mantendo store hash seguro:", dbErr);
     }
 
-    if (global.__pf_custom_passwords) {
-      global.__pf_custom_passwords[userEmail] = newPassword;
-    }
+    updateStoredUserPasswordHash(userEmail, hashedPassword);
 
     return NextResponse.json({
       success: true,
