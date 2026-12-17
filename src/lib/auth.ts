@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { findStoredUserByEmailOrPhone, StoredUser } from "@/lib/users-store";
 import { BARBERS, OWNER_BARBER_ID } from "@/lib/barbers";
+import { RECEPTION_ACCOUNT, isReceptionIdentity } from "@/lib/reception";
 import { getAuthSecret } from "@/lib/security";
 
 export const AUTH_SECRET = getAuthSecret();
@@ -113,6 +114,50 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
+        // 1.5 Validação da Conta Restrita da Recepção (Computador da Barbearia)
+        const isReceptionMatch =
+          RECEPTION_ACCOUNT.email.toLowerCase() === lowerInput ||
+          RECEPTION_ACCOUNT.aliases.some((a) => a.toLowerCase() === lowerInput);
+
+        if (isReceptionMatch) {
+          let dbPasswordHash: string | null = null;
+          try {
+            const dbRec = await prisma.user.findFirst({
+              where: {
+                OR: [
+                  { id: RECEPTION_ACCOUNT.id },
+                  { email: { equals: RECEPTION_ACCOUNT.email, mode: "insensitive" } },
+                ],
+              },
+              select: { password: true },
+            });
+            dbPasswordHash = dbRec?.password || null;
+          } catch {
+            dbPasswordHash = null;
+          }
+
+          const storedRec = findStoredUserByEmailOrPhone(RECEPTION_ACCOUNT.email);
+          const hashToCheck = dbPasswordHash || storedRec?.passwordHash || RECEPTION_ACCOUNT.passwordHash;
+          let isMatch = false;
+          try {
+            isMatch = bcrypt.compareSync(pwd, hashToCheck);
+          } catch {
+            isMatch = false;
+          }
+
+          if (isMatch) {
+            return {
+              id: RECEPTION_ACCOUNT.id,
+              name: RECEPTION_ACCOUNT.name,
+              email: RECEPTION_ACCOUNT.email,
+              phone: null,
+              role: "RECEPTION",
+              barberId: null,
+            } as any;
+          }
+          return null;
+        }
+
         // 2. Validação no Store Resiliente (Clientes e Usuários — exclusivamente via bcrypt)
         try {
           const storedUser: StoredUser | undefined = findStoredUserByEmailOrPhone(input);
@@ -207,9 +252,10 @@ export const authOptions: NextAuthOptions = {
       if (role !== "CLIENT") {
         const tId = String(token.barberId || token.id || "");
         const tEmail = String(token.email || "").toLowerCase();
-        const isOfficial = BARBERS.some(
-          (b) => b.id === tId || b.email.toLowerCase() === tEmail
-        );
+        const isOfficial =
+          role === "RECEPTION"
+            ? isReceptionIdentity(tId, tEmail)
+            : BARBERS.some((b) => b.id === tId || b.email.toLowerCase() === tEmail);
         if (!isOfficial) {
           (token as any).invalidated = true;
           token.id = "";

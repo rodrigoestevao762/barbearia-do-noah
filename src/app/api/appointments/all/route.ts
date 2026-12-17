@@ -10,7 +10,7 @@ export async function GET() {
     const userRole = (session?.user as any)?.role;
     const userBarberId = (session?.user as any)?.barberId;
 
-    if (!session || (userRole !== 'ADMIN' && userRole !== 'BARBER')) {
+    if (!session || (userRole !== 'ADMIN' && userRole !== 'BARBER' && userRole !== 'RECEPTION')) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
     }
 
@@ -32,7 +32,7 @@ export async function GET() {
     }
 
     const memApts = getAllStoredAppointments().filter(
-      (a) => !userBarberId || userRole === 'ADMIN' || a.barberId === userBarberId
+      (a) => !userBarberId || userRole === 'ADMIN' || userRole === 'RECEPTION' || a.barberId === userBarberId
     );
 
     const map = new Map<string, any>();
@@ -48,12 +48,14 @@ export async function GET() {
       .filter((a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir"))
       .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+    const isReception = userRole === 'RECEPTION';
     const appointmentsWithDuration = combined.map(apt => {
-       if (apt.status === 'COMPLETED' && apt.updatedAt) {
-          const dur = Math.floor((new Date(apt.updatedAt).getTime() - new Date(apt.date).getTime()) / 60000);
-          return { ...apt, durationSpent: dur > 0 ? dur : 1 };
+       const sanitized = isReception ? { ...apt, walletUsed: undefined } : apt;
+       if (sanitized.status === 'COMPLETED' && sanitized.updatedAt) {
+          const dur = Math.floor((new Date(sanitized.updatedAt).getTime() - new Date(sanitized.date).getTime()) / 60000);
+          return { ...sanitized, durationSpent: dur > 0 ? dur : 1 };
        }
-       return apt;
+       return sanitized;
     });
 
     return NextResponse.json(appointmentsWithDuration);

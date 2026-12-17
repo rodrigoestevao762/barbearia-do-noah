@@ -32,16 +32,18 @@ function resolveDashboardAccess(session: any) {
   const userRole = (session?.user as any)?.role || "CLIENT";
   const userBarberId = (session?.user as any)?.barberId as string | undefined;
   const userEmail = session?.user?.email?.toLowerCase();
+  const isReception = userRole === "RECEPTION";
   const resolvedBarberId =
     userBarberId ||
     BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id ||
     OWNER_BARBER_ID;
 
   const isEmployee =
-    userRole === "BARBER" ||
-    (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId));
-  const isOwner = !isEmployee && userRole === "ADMIN";
-  return { userRole, userEmail, resolvedBarberId, isEmployee, isOwner };
+    !isReception &&
+    (userRole === "BARBER" ||
+      (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId)));
+  const isOwner = !isReception && !isEmployee && userRole === "ADMIN";
+  return { userRole, userEmail, resolvedBarberId, isEmployee, isOwner, isReception };
 }
 
 function sumCategories(list: ReturnType<typeof parseExpenseRecord>[]) {
@@ -63,7 +65,7 @@ export async function GET(req: Request) {
       );
     }
 
-    const { userRole, resolvedBarberId, isEmployee } = resolveDashboardAccess(session);
+    const { userRole, resolvedBarberId, isEmployee, isReception } = resolveDashboardAccess(session);
     const userId = (session.user as any)?.id;
 
     const { searchParams } = new URL(req.url);
@@ -255,7 +257,7 @@ export async function GET(req: Request) {
       });
     } catch {}
 
-    if (!isEmployee) {
+    if (!isEmployee && !isReception) {
       try {
         const [pendingWallet, walletUsers] = await Promise.all([
           prisma.walletTransaction.findMany({
@@ -302,6 +304,72 @@ export async function GET(req: Request) {
       .filter((a: any) => !a.id?.includes('almir') && !a.user?.name?.toLowerCase().includes('almir'))
       .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
       .slice(0, 30);
+
+    // 2.5 FLUXO DA CONTA RECEPÇÃO (Somente operacional: agenda, confirmações e balcão — zero faturamento)
+    if (isReception) {
+      let displayAppointments = allDayAppointments;
+      let displayUpcoming = upcomingAppointments;
+
+      if (barberFilterParam !== "all") {
+        const targetBarber = BARBERS.find((b) => b.id === barberFilterParam);
+        if (targetBarber) {
+          displayAppointments = allDayAppointments.filter((apt) =>
+            targetBarber.isOwner
+              ? isOwnerBarberId(apt.barberId)
+              : apt.barberId === targetBarber.id
+          );
+          displayUpcoming = upcomingAppointments.filter((apt) =>
+            targetBarber.isOwner
+              ? isOwnerBarberId(apt.barberId)
+              : apt.barberId === targetBarber.id
+          );
+        }
+      }
+
+      const sanitizeForReception = (a: any) => ({
+        id: a.id,
+        date: a.date,
+        status: a.status,
+        barberId: a.barberId,
+        clientName: a.clientName,
+        requestedDate: a.requestedDate,
+        isWalkIn: a.isWalkIn,
+        paymentMethod: a.paymentMethod,
+        user: a.user
+          ? { id: a.user.id, name: a.user.name, phone: a.user.phone }
+          : undefined,
+        service: a.service
+          ? { id: a.service.id, name: a.service.name, duration: a.service.duration }
+          : undefined,
+        barber: a.barber
+          ? { id: a.barber.id, name: a.barber.name }
+          : undefined,
+      });
+
+      return NextResponse.json({
+        isClient: false,
+        isOwner: false,
+        isReception: true,
+        userRole: "RECEPTION",
+        activeFilter: barberFilterParam,
+        selectedDate: dateParam,
+        todayCount: displayAppointments.length,
+        completedCount: displayAppointments.filter((a) => a.status === "COMPLETED").length,
+        pendingCount: displayAppointments.filter(
+          (a) => a.status === "PENDING" || a.status === "CONFIRMED"
+        ).length,
+        clientsCount: displayAppointments.length,
+        appointments: displayAppointments.map(sanitizeForReception),
+        upcomingAppointments: displayUpcoming.map(sanitizeForReception),
+        barbersList: BARBERS.map((b) => ({
+          id: b.id,
+          name: b.name,
+          avatar: b.avatar,
+          specialty: b.specialty,
+          isOwner: b.isOwner,
+        })),
+      });
+    }
 
     // 3. DETALHAMENTO POR BARBEIRO (48% GERAL / 40% QUÍMICA + PRODUTOS 15%/20% · BEBIDAS 0% · PEDRO FIGUEIRA = GESTOR)
     const breakdown = BARBERS.map((barber) => {
@@ -1092,9 +1160,9 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
     }
 
-    const { userRole, resolvedBarberId, isEmployee } = resolveDashboardAccess(session);
+    const { userRole, resolvedBarberId, isEmployee, isReception } = resolveDashboardAccess(session);
 
-    if (userRole !== "ADMIN" && userRole !== "BARBER") {
+    if (userRole !== "ADMIN" && userRole !== "BARBER" && userRole !== "RECEPTION") {
       return NextResponse.json({ error: "Permissão insuficiente." }, { status: 403 });
     }
 
@@ -1106,6 +1174,12 @@ export async function PATCH(req: Request) {
     }
 
     if (action === "ADD_EXTRA_SERVICE") {
+      if (isReception) {
+        return NextResponse.json(
+          { error: "A conta de recepção não pode alterar serviços/comissões adicionais." },
+          { status: 403 }
+        );
+      }
       if (!extraServiceId) {
         return NextResponse.json(
           { error: "Selecione o serviço extra para adicionar." },

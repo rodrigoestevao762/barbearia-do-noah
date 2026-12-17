@@ -27,13 +27,15 @@ export function resolveSessionStaffAccess(session: any) {
     BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id ||
     null;
 
+  const isReception = userRole === "RECEPTION";
   const isEmployee =
-    userRole === "BARBER" ||
-    (userRole === "ADMIN" && Boolean(resolvedBarberId) && !isOwnerBarberId(resolvedBarberId));
-  const isAdmin = !isEmployee && userRole === "ADMIN";
+    !isReception &&
+    (userRole === "BARBER" ||
+      (userRole === "ADMIN" && Boolean(resolvedBarberId) && !isOwnerBarberId(resolvedBarberId)));
+  const isAdmin = !isReception && !isEmployee && userRole === "ADMIN";
   const isClient = userRole === "CLIENT";
 
-  return { userRole, resolvedBarberId, isEmployee, isAdmin, isClient };
+  return { userRole, resolvedBarberId, isEmployee, isAdmin, isReception, isClient };
 }
 
 export async function findClientUserFromSession(session: any) {

@@ -21,10 +21,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
     }
 
-    const { isAdmin, isEmployee, resolvedBarberId } = resolveSessionStaffAccess(session);
-    if (!isAdmin && !isEmployee) {
+    const { isAdmin, isEmployee, isReception, resolvedBarberId } = resolveSessionStaffAccess(session);
+    if (!isAdmin && !isEmployee && !isReception) {
       return NextResponse.json(
-        { error: "Apenas barbeiros ou o gestor podem alterar status de agendamentos." },
+        { error: "Apenas barbeiros, recepção ou o gestor podem alterar status de agendamentos." },
         { status: 403 }
       );
     }
@@ -51,7 +51,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: "Agendamento não encontrado." }, { status: 404 });
     }
 
-    if (!isAdmin && apt.barberId !== resolvedBarberId) {
+    if (!isAdmin && !isReception && apt.barberId !== resolvedBarberId) {
       return NextResponse.json(
         { error: "Você só pode alterar agendamentos da sua própria agenda." },
         { status: 403 }

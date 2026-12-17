@@ -34,6 +34,7 @@ import WalletApprovalSection from "@/components/WalletApprovalSection";
 import WeeklyRepasseSection from "@/components/WeeklyRepasseSection";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 
 interface StoredExpenseItem {
   id: string;
@@ -54,10 +55,18 @@ interface FixedExpenseItem {
 
 export default function FinanceiroPage() {
   const { data: session } = useSession();
+  const router = useRouter();
   const userRole = (session?.user as any)?.role || "ADMIN";
   const userBarberId = (session?.user as any)?.barberId as string | undefined;
-  const isEmployee = userRole === "BARBER" || (Boolean(userBarberId) && !isOwnerBarberId(userBarberId));
-  const isAdmin = !isEmployee && userRole === "ADMIN";
+  const isReception = userRole === "RECEPTION";
+  const isEmployee = !isReception && (userRole === "BARBER" || (Boolean(userBarberId) && !isOwnerBarberId(userBarberId)));
+  const isAdmin = !isReception && !isEmployee && userRole === "ADMIN";
+
+  useEffect(() => {
+    if (isReception) {
+      router.replace("/dashboard");
+    }
+  }, [isReception, router]);
   const resolvedBarberId = isEmployee
     ? (userBarberId && BARBERS.some((b) => b.id === userBarberId) ? userBarberId : BARBERS[1].id)
     : OWNER_BARBER_ID;
@@ -173,8 +182,9 @@ export default function FinanceiroPage() {
   };
 
   useEffect(() => {
+    if (isReception) return;
     loadFinanceData(selectedDate, selectedMonth, selectedWeekDate);
-  }, [selectedDate, selectedMonth, selectedWeekDate, activeTab, isEmployee, resolvedBarberId]);
+  }, [selectedDate, selectedMonth, selectedWeekDate, activeTab, isEmployee, isReception, resolvedBarberId]);
 
   const handleDeleteTip = async (tipId: string) => {
     if (!confirm("Remover esta gorjeta dos ganhos da barbearia?")) return;
@@ -471,6 +481,10 @@ export default function FinanceiroPage() {
           (d) => d.gross > 0 || d.expenses > 0 || d.expected > 0 || d.completedCount > 0 || d.scheduledCount > 0
         )
       : normalizedDailyRows;
+
+  if (isReception) {
+    return null;
+  }
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="max-w-[1200px] mx-auto space-y-8 pb-16">

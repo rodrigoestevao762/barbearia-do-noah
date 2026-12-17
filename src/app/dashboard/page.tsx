@@ -48,12 +48,15 @@ export default function DashboardPage() {
   const userRole = (session?.user as any)?.role || "ADMIN";
   const userEmail = session?.user?.email?.toLowerCase();
   const userBarberId = (session?.user as any)?.barberId as string | undefined;
+  const isReception = userRole === "RECEPTION";
   const resolvedBarberId =
     userBarberId ||
     BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id ||
     OWNER_BARBER_ID;
-  const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId));
-  const isAdmin = !isEmployee && userRole === "ADMIN";
+  const isEmployee =
+    !isReception &&
+    (userRole === "BARBER" || (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId)));
+  const isAdmin = !isReception && !isEmployee && userRole === "ADMIN";
   const currentUserBarber = getBarberById(resolvedBarberId);
 
   const [activeBarberFilter, setActiveBarberFilter] = useState<string>(() =>
@@ -460,17 +463,23 @@ export default function DashboardPage() {
               <Shield className="w-3.5 h-3.5" />{" "}
               {isAdmin
                 ? "GESTOR (UNIDADE MATRIZ) · COMISSÃO 40% A 50% POR SERVIÇO"
+                : isReception
+                ? "RECEPÇÃO (COMPUTADOR DA BARBEARIA) · OPERACIONAL"
                 : "BARBEIRO DA EQUIPE · COMISSÃO 40% A 50% POR SERVIÇO"}
             </span>
           </div>
 
           <h2 className="text-3xl md:text-4xl font-serif text-white tracking-tight">
-            {isAdmin ? "Painel Unidade Matriz" : "Meus Atendimentos"} •{" "}
-            <span className="text-[#F5D799] italic">{currentUserBarber.name}</span>
+            {isAdmin ? "Painel Unidade Matriz" : isReception ? "Balcão & Agenda" : "Meus Atendimentos"} •{" "}
+            <span className="text-[#F5D799] italic">
+              {isReception ? "Recepção Pedro Figueira" : currentUserBarber.name}
+            </span>
           </h2>
           <p className="text-xs text-gray-400 mt-1 font-light">
             {isAdmin
               ? "Pedro Figueira Barbearia · Controle de caixa, agenda e comissões dos 6 barbeiros da Matriz."
+              : isReception
+              ? "Confirme agendamentos, acompanhe a fila de atendimento e lance clientes do balcão."
               : "Acompanhe seus horários, clientes atendidos e suas comissões (40% a 50% por serviço)."}
           </p>
         </div>
@@ -493,16 +502,18 @@ export default function DashboardPage() {
             <UserPlus className="w-4 h-4" /> + Cliente Balcão
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setProductSaleApt(null);
-              setIsProductSaleOpen(true);
-            }}
-            className="bg-white/5 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-bold px-4 py-2.5 rounded-2xl text-xs uppercase font-mono tracking-wider transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <ShoppingBag className="w-4 h-4" /> + Produto / Bebida
-          </button>
+          {!isReception && (
+            <button
+              type="button"
+              onClick={() => {
+                setProductSaleApt(null);
+                setIsProductSaleOpen(true);
+              }}
+              className="bg-white/5 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-bold px-4 py-2.5 rounded-2xl text-xs uppercase font-mono tracking-wider transition-all flex items-center gap-2 cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4" /> + Produto / Bebida
+            </button>
+          )}
 
           {isAdmin && (
             <button
@@ -529,7 +540,8 @@ export default function DashboardPage() {
         />
       )}
 
-      {/* ━━━ CARD 1: DISPONIBILIDADE & ALMOÇO POR BARBEIRO ━━━ */}
+      {/* ━━━ CARD 1: DISPONIBILIDADE & ALMOÇO POR BARBEIRO (OCULTO PARA RECEPÇÃO) ━━━ */}
+      {!isReception && (
       <div className="bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-2xl relative">
         <div className="flex items-center gap-5">
           <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-[#DFBA73] shrink-0 shadow-lg shadow-black/50 bg-black">
@@ -677,6 +689,7 @@ export default function DashboardPage() {
           </button>
         </div>
       </div>
+      )}
 
       {/* ━━━ CARD 2: PRÓXIMOS AGENDAMENTOS CONFIRMADOS ━━━ */}
       {nextApt ? (
@@ -707,16 +720,21 @@ export default function DashboardPage() {
                 return (
                   <p className="text-xs text-gray-300 mt-1 flex items-center flex-wrap gap-2">
                     <span>
-                      Serviço: <strong>{nextApt.service?.name}</strong> (R$ {split.gross.toFixed(2)})
+                      Serviço: <strong>{nextApt.service?.name}</strong>
+                      {!isReception ? ` (R$ ${split.gross.toFixed(2)})` : ""}
                     </span>
                     <span>•</span>
                     <span className="text-[#DFBA73]">✂️ {attendant.name}</span>
-                    <span>•</span>
-                    <span className="text-[#F5D799] font-mono">
-                      {attendant.isOwner
-                        ? `Gestor: R$ ${split.gross.toFixed(2)}`
-                        : `Comissão ${pct}%${split.hasChemical ? " (Química)" : ""}: R$ ${split.barberShare.toFixed(2)}`}
-                    </span>
+                    {!isReception && (
+                      <>
+                        <span>•</span>
+                        <span className="text-[#F5D799] font-mono">
+                          {attendant.isOwner
+                            ? `Gestor: R$ ${split.gross.toFixed(2)}`
+                            : `Comissão ${pct}%${split.hasChemical ? " (Química)" : ""}: R$ ${split.barberShare.toFixed(2)}`}
+                        </span>
+                      </>
+                    )}
                     {nextApt.user?.phone && (
                       <>
                         <span>•</span>
@@ -742,12 +760,22 @@ export default function DashboardPage() {
                 <MessageCircle className="w-4 h-4" /> WhatsApp
               </a>
             )}
-            <button
-              onClick={() => setExtraServiceApt(nextApt)}
-              className="px-4 py-3 rounded-2xl bg-[#DFBA73]/15 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Serviço Extra
-            </button>
+            {!isReception && (
+              <button
+                onClick={() => setExtraServiceApt(nextApt)}
+                className="px-4 py-3 rounded-2xl bg-[#DFBA73]/15 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Serviço Extra
+              </button>
+            )}
+            {nextApt.status === "PENDING" && (
+              <button
+                onClick={() => updateStatus(nextApt.id, "CONFIRMED")}
+                className="px-4 py-3 rounded-2xl bg-sky-500/20 hover:bg-sky-400 text-sky-200 hover:text-black border border-sky-500/40 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Confirmar
+              </button>
+            )}
             <button
               onClick={() => updateStatus(nextApt.id, "COMPLETED")}
               className="px-5 py-3 rounded-2xl bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold text-xs uppercase font-mono tracking-wider shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 flex items-center gap-2 cursor-pointer"
@@ -779,7 +807,7 @@ export default function DashboardPage() {
       )}
 
       {/* TABS DE FILTRO POR PROFISSIONAL */}
-      {isAdmin ? (
+      {isAdmin || isReception ? (
         <div className="flex items-center gap-2 border-b border-white/10 pb-4 overflow-x-auto scrollbar-hide overscroll-x-contain touch-pan-y">
           <button
             onClick={() => setActiveBarberFilter("all")}
@@ -819,6 +847,46 @@ export default function DashboardPage() {
       )}
 
       {/* BENTO METRICS GRID */}
+      {isReception ? (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+          <div className="bg-gradient-to-br from-[#DFBA73]/15 via-[#080A0E] to-[#050608] border border-[#DFBA73]/40 rounded-3xl p-6 flex flex-col justify-between shadow-xl">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#F5D799] font-mono">
+              Agendamentos do Dia
+            </p>
+            <h3 className="text-3xl font-serif font-bold text-white mt-2">
+              {dashboardData.todayCount || 0} clientes
+            </h3>
+            <p className="text-xs text-gray-400 mt-3 pt-3 border-t border-white/10 font-light">
+              Total de horários registrados para a data selecionada.
+            </p>
+          </div>
+          <div className="bg-[#080A0E] border border-white/10 rounded-3xl p-6 flex flex-col justify-between shadow-xl">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#DFBA73] font-mono">
+              Aguardando / Confirmados
+            </p>
+            <h3 className="text-3xl font-serif font-bold text-[#F5D799] mt-2">
+              {(dashboardData.appointments || []).filter(
+                (a: any) => a.status === "PENDING" || a.status === "CONFIRMED"
+              ).length}{" "}
+              na fila
+            </h3>
+            <p className="text-xs text-gray-400 mt-3 pt-3 border-t border-white/10 font-light">
+              Horários ativos aguardando confirmação ou atendimento.
+            </p>
+          </div>
+          <div className="bg-[#080A0E] border border-white/10 rounded-3xl p-6 flex flex-col justify-between shadow-xl">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-400 font-mono">
+              Concluídos Hoje
+            </p>
+            <h3 className="text-3xl font-serif font-bold text-emerald-400 mt-2">
+              {dashboardData.completedCount || 0} atendidos
+            </h3>
+            <p className="text-xs text-gray-400 mt-3 pt-3 border-t border-white/10 font-light">
+              Atendimentos já finalizados pela equipe na barbearia.
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className={`grid grid-cols-1 sm:grid-cols-2 ${isAdmin ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-5`}>
         <div className="bg-gradient-to-br from-[#DFBA73]/15 via-[#080A0E] to-[#050608] border border-[#DFBA73]/40 rounded-3xl p-6 relative overflow-hidden flex flex-col justify-between shadow-2xl">
           <div className="absolute top-0 right-0 w-32 h-32 bg-[#DFBA73]/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
@@ -916,8 +984,11 @@ export default function DashboardPage() {
           </p>
         </div>
       </div>
+      )}
 
-      {/* ━━━ CONTROLE MENSAL / REPASSE SEMANAL + FATURAMENTO DIA A DIA ━━━ */}
+      {/* ━━━ CONTROLE MENSAL / REPASSE SEMANAL + FATURAMENTO DIA A DIA (BLOQUEADO PARA RECEPÇÃO) ━━━ */}
+      {!isReception && (
+      <>
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-1 bg-[#080A0E] border border-white/10 rounded-2xl p-1">
           <button
@@ -1459,6 +1530,8 @@ export default function DashboardPage() {
         }}
         onDeleteSale={handleDeleteProductSale}
       />
+      </>
+      )}
 
       {/* RENDIMENTO E COMISSÕES DOS 6 BARBEIROS (EXCLUSIVO GESTOR) */}
       {isAdmin && (
@@ -1598,14 +1671,18 @@ export default function DashboardPage() {
 
                       <div className="flex items-center gap-2 text-xs text-gray-400 mt-1 flex-wrap">
                         <span className="text-gray-200 font-medium">{apt.service?.name}</span>
-                        <span>•</span>
-                        <span className="text-white font-mono font-bold">R$ {split.gross.toFixed(2)}</span>
-                        <span>•</span>
-                        <span className="text-[#DFBA73] font-mono font-semibold">
-                          {barberAttendant.isOwner
-                            ? `Atendimento Gestor: R$ ${split.gross.toFixed(2)}`
-                            : `Comissão ${pct}%${split.hasChemical ? " (Química)" : ""}: R$ ${split.barberShare.toFixed(2)}`}
-                        </span>
+                        {!isReception && (
+                          <>
+                            <span>•</span>
+                            <span className="text-white font-mono font-bold">R$ {split.gross.toFixed(2)}</span>
+                            <span>•</span>
+                            <span className="text-[#DFBA73] font-mono font-semibold">
+                              {barberAttendant.isOwner
+                                ? `Atendimento Gestor: R$ ${split.gross.toFixed(2)}`
+                                : `Comissão ${pct}%${split.hasChemical ? " (Química)" : ""}: R$ ${split.barberShare.toFixed(2)}`}
+                            </span>
+                          </>
+                        )}
                       </div>
 
                       <p className="text-[11px] text-gray-500 font-mono mt-0.5">
@@ -1628,10 +1705,12 @@ export default function DashboardPage() {
                         ? "CONCLUÍDO"
                         : apt.status === "CANCELLED"
                         ? "CANCELADO"
+                        : apt.status === "PENDING"
+                        ? "PENDENTE"
                         : "CONFIRMADO"}
                     </span>
 
-                    {apt.status !== "CANCELLED" && (
+                    {!isReception && apt.status !== "CANCELLED" && (
                       <button
                         onClick={() => setExtraServiceApt(apt)}
                         className="px-3 py-1.5 rounded-xl bg-[#DFBA73]/15 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/30 text-xs font-mono font-bold transition-all flex items-center gap-1 cursor-pointer"
@@ -1641,7 +1720,7 @@ export default function DashboardPage() {
                       </button>
                     )}
 
-                    {apt.status !== "CANCELLED" && (
+                    {!isReception && apt.status !== "CANCELLED" && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1652,6 +1731,15 @@ export default function DashboardPage() {
                         title="Vender produto/bebida para este cliente atendido"
                       >
                         <ShoppingBag className="w-3.5 h-3.5" /> Produto
+                      </button>
+                    )}
+
+                    {apt.status === "PENDING" && (
+                      <button
+                        onClick={() => updateStatus(apt.id, "CONFIRMED")}
+                        className="px-3 py-1.5 rounded-xl bg-sky-500/20 text-sky-300 hover:bg-sky-400 hover:text-black text-xs font-semibold transition-all cursor-pointer"
+                      >
+                        Confirmar
                       </button>
                     )}
 
@@ -1685,6 +1773,8 @@ export default function DashboardPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         isAdmin={isAdmin}
+        canSelectAnyBarber={isAdmin || isReception}
+        hideFinancials={isReception}
         currentBarberId={resolvedBarberId}
         defaultDate={selectedDate}
         onSuccess={(msg) => {

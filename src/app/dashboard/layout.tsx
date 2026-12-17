@@ -35,11 +35,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const userRole = (session?.user as any)?.role || "ADMIN";
   const userEmail = session?.user?.email?.toLowerCase();
   const userBarberId = (session?.user as any)?.barberId as string | undefined;
+  const isReception = userRole === "RECEPTION";
   const resolvedBarberId = userBarberId || BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id || OWNER_BARBER_ID;
-  const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId));
-  const isAdmin = !isEmployee && userRole === "ADMIN";
+  const isEmployee = !isReception && (userRole === "BARBER" || (userRole === "ADMIN" && !isOwnerBarberId(resolvedBarberId)));
+  const isAdmin = !isReception && !isEmployee && userRole === "ADMIN";
 
-  // Proteção de segurança: redireciona clientes, sessões antigas revogadas ou não autenticados
+  // Proteção de segurança: redireciona clientes, sessões antigas revogadas ou rotas restritas da recepção
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace("/login?callbackUrl=/dashboard");
@@ -49,9 +50,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         signOut({ callbackUrl: "/login" });
       } else if (role === "CLIENT") {
         router.replace("/painel-cliente");
+      } else if (
+        role === "RECEPTION" &&
+        (pathname.startsWith("/dashboard/financeiro") ||
+          pathname.startsWith("/dashboard/fechamento") ||
+          pathname.startsWith("/dashboard/settings"))
+      ) {
+        router.replace("/dashboard");
       }
     }
-  }, [status, session, router]);
+  }, [status, session, router, pathname]);
 
   useEffect(() => {
     const hour = new Date().getHours();
@@ -140,6 +148,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { id: "/dashboard/financeiro", icon: Wallet, label: "Financeiro Studio", shortLabel: "Finanças" },
         { id: "/dashboard/fechamento", icon: Archive, label: "Fechamento de Caixa", shortLabel: "Caixa" },
         { id: "/dashboard/settings", icon: Settings, label: "Ajustes", shortLabel: "Ajustes" },
+      ]
+    : isReception
+    ? [
+        { id: "/dashboard", icon: LayoutDashboard, label: "Balcão & Agenda", shortLabel: "Início" },
+        { id: "/dashboard/agenda", icon: Calendar, label: "Agenda Geral", shortLabel: "Agenda" },
+        { id: "/dashboard/clientes", icon: Users, label: "Clientes VIP", shortLabel: "Clientes" },
       ]
     : [
         { id: "/dashboard", icon: LayoutDashboard, label: "Meus Atendimentos", shortLabel: "Início" },
@@ -298,7 +312,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="text-[10px] bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1.5 shadow-md shadow-[#DFBA73]/20 font-mono">
-              <Shield className="w-3.5 h-3.5 text-black" /> {isAdmin ? "GESTOR DA BARBEARIA" : "BARBEIRO DA EQUIPE"}
+              <Shield className="w-3.5 h-3.5 text-black" />{" "}
+              {isAdmin ? "GESTOR DA BARBEARIA" : isReception ? "CONTA RECEPÇÃO • BALCÃO" : "BARBEIRO DA EQUIPE"}
             </span>
           </div>
           <motion.h1 
@@ -306,7 +321,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             animate={{ opacity: 1, y: 0 }}
             className="text-3xl md:text-5xl font-serif text-white tracking-tight"
           >
-            {greeting}, <span className="text-[#F5D799] italic">{userName} {isAdmin ? "(GESTOR)" : ""}</span>
+            {greeting}, <span className="text-[#F5D799] italic">{userName} {isAdmin ? "(GESTOR)" : isReception ? "(RECEPÇÃO)" : ""}</span>
           </motion.h1>
           <motion.p 
             initial={{ opacity: 0 }}
@@ -316,6 +331,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           >
             {isAdmin 
               ? "Painel Administrativo Pedro Figueira Barbearia (Unidade Matriz) · Controle total da equipe e faturamento." 
+              : isReception
+              ? "Computador da Barbearia (Unidade Matriz) · Confirmação de agendamentos, lançamentos de balcão e clientes."
               : "Painel do Barbeiro Pedro Figueira Barbearia (Unidade Matriz) · Meus atendimentos, comissões e horários."}
           </motion.p>
         </div>
@@ -434,7 +451,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         </div>
                         <p className="text-gray-400 text-[11px] mt-0.5 truncate">
                           {n.service?.name || "Atendimento"}{" "}
-                          {n.service?.price ? `• R$ ${Number(n.service.price).toFixed(2)}` : ""}
+                          {!isReception && n.service?.price ? `• R$ ${Number(n.service.price).toFixed(2)}` : ""}
                         </p>
                       </Link>
                     );

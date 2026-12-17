@@ -151,6 +151,7 @@ export async function POST(req: Request) {
     const isOwner =
       userRole === "ADMIN" ||
       userRole === "BARBER" ||
+      userRole === "RECEPTION" ||
       apt.userId === userId ||
       (apt.user?.email && apt.user.email.toLowerCase() === userEmail) ||
       (userPhone && aptPhone && (aptPhone.includes(userPhone) || userPhone.includes(aptPhone)));

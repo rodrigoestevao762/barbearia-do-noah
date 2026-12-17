@@ -37,8 +37,11 @@ export default function AgendaPage() {
   const userRole = (session?.user as any)?.role || "ADMIN";
   const userEmail = session?.user?.email?.toLowerCase();
   const userBarberId = (session?.user as any)?.barberId as string | undefined;
-  const isEmployee = userRole === "BARBER" || (Boolean(userBarberId) && !isOwnerBarberId(userBarberId));
-  const isAdmin = !isEmployee && userRole === "ADMIN";
+  const isReception = userRole === "RECEPTION";
+  const isEmployee =
+    !isReception &&
+    (userRole === "BARBER" || (Boolean(userBarberId) && !isOwnerBarberId(userBarberId)));
+  const isAdmin = !isReception && !isEmployee && userRole === "ADMIN";
   const resolvedBarberId = isEmployee
     ? (userBarberId && BARBERS.some((b) => b.id === userBarberId) ? userBarberId : BARBERS[1].id)
     : OWNER_BARBER_ID;
@@ -630,7 +633,7 @@ export default function AgendaPage() {
             </span>
           </div>
           <h2 className="text-3xl md:text-4xl font-serif text-white tracking-tight">
-            {isAdmin ? (
+            {isAdmin || isReception ? (
               <>
                 Agenda Geral da <span className="text-[#F5D799] italic">Barbearia</span>
               </>
@@ -643,6 +646,8 @@ export default function AgendaPage() {
           <p className="text-xs text-gray-400 mt-1 font-light">
             {isAdmin
               ? "Visualize e gerencie a distribuição de horários entre todos os barbeiros."
+              : isReception
+              ? "Visualize a agenda completa da barbearia, confirme horários e lance atendimentos de balcão."
               : "Visualize seus horários, organize seu almoço e defina seus dias de folga no calendário."}
           </p>
         </div>
@@ -650,7 +655,7 @@ export default function AgendaPage() {
         {/* CONTROLES: FILTRO DE BARBEIRO + DATA + NOVO AGENDAMENTO */}
         <div className="flex flex-wrap items-center gap-3">
           {/* Filter Pills */}
-          {isAdmin ? (
+          {isAdmin || isReception ? (
             <div className="flex items-center flex-wrap gap-1 bg-[#080A0E] border border-white/10 rounded-2xl p-1">
               <button
                 onClick={() => setSelectedBarberFilter("all")}
@@ -701,20 +706,24 @@ export default function AgendaPage() {
             <Plus className="w-4 h-4" /> NOVO AGENDAMENTO
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setProductSaleApt(null);
-              setIsProductSaleOpen(true);
-            }}
-            className="px-4 py-2 bg-white/5 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-bold rounded-2xl text-xs uppercase font-mono tracking-wider transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <ShoppingBag className="w-4 h-4" /> VENDER PRODUTO
-          </button>
+          {!isReception && (
+            <button
+              type="button"
+              onClick={() => {
+                setProductSaleApt(null);
+                setIsProductSaleOpen(true);
+              }}
+              className="px-4 py-2 bg-white/5 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/40 font-bold rounded-2xl text-xs uppercase font-mono tracking-wider transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4" /> VENDER PRODUTO
+            </button>
+          )}
         </div>
       </div>
 
-      {/* CARD 1: STATUS DA MATRIZ / DISPONIBILIDADE NO SITE + FOLGA FUTURA */}
+      {/* CARD 1 & CARD 2: STATUS DA MATRIZ & CONTROLE DE ALMOÇO/FOLGA (OCULTO PARA RECEPÇÃO) */}
+      {!isReception && (
+      <>
       <div className="bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 space-y-5 shadow-xl relative overflow-hidden">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
           <div className="flex items-center gap-4">
@@ -1027,6 +1036,8 @@ export default function AgendaPage() {
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* SEÇÃO DE SOLICITAÇÕES PENDENTES DE CLIENTES (REAGENDAMENTO / CANCELAMENTO) */}
       {pendingRequests.length > 0 && (
@@ -1171,14 +1182,18 @@ export default function AgendaPage() {
 
                       <div className="flex items-center gap-2 text-xs text-gray-400 mt-1 flex-wrap">
                         <span className="text-gray-200 font-medium">{apt.service?.name}</span>
-                        <span>•</span>
-                        <span className="text-white font-mono font-bold">R$ {cutPrice.toFixed(2)}</span>
-                        <span>•</span>
-                        <span className="text-[#DFBA73] font-mono font-semibold">
-                          {isEmp
-                            ? `Comissão ${barberAttendant.name.split(" ")[0]}: R$ ${commissionValue.toFixed(2)} (${ratePct}%${split.hasChemical ? " · Química" : ""})`
-                            : `Atendimento Gestor (100%): R$ ${cutPrice.toFixed(2)}`}
-                        </span>
+                        {!isReception && (
+                          <>
+                            <span>•</span>
+                            <span className="text-white font-mono font-bold">R$ {cutPrice.toFixed(2)}</span>
+                            <span>•</span>
+                            <span className="text-[#DFBA73] font-mono font-semibold">
+                              {isEmp
+                                ? `Comissão ${barberAttendant.name.split(" ")[0]}: R$ ${commissionValue.toFixed(2)} (${ratePct}%${split.hasChemical ? " · Química" : ""})`
+                                : `Atendimento Gestor (100%): R$ ${cutPrice.toFixed(2)}`}
+                            </span>
+                          </>
+                        )}
                       </div>
 
                       <p className="text-[11px] text-gray-500 font-mono mt-0.5">
@@ -1210,6 +1225,8 @@ export default function AgendaPage() {
                         ? "REAGENDAMENTO"
                         : apt.status === "CANCEL_REQUESTED"
                         ? "CANCELAMENTO"
+                        : apt.status === "PENDING"
+                        ? "PENDENTE"
                         : "CONFIRMADO"}
                     </span>
 
@@ -1229,7 +1246,7 @@ export default function AgendaPage() {
                     )}
 
                     {/* Actions */}
-                    {apt.status !== "CANCELLED" && (
+                    {!isReception && apt.status !== "CANCELLED" && (
                       <button
                         onClick={() => setExtraServiceApt(apt)}
                         className="px-3 py-1.5 rounded-xl bg-[#DFBA73]/15 hover:bg-[#DFBA73] border border-[#DFBA73]/30 text-[#F5D799] hover:text-black text-xs font-mono font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer"
@@ -1240,7 +1257,7 @@ export default function AgendaPage() {
                       </button>
                     )}
 
-                    {apt.status !== "CANCELLED" && (
+                    {!isReception && apt.status !== "CANCELLED" && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1252,6 +1269,15 @@ export default function AgendaPage() {
                       >
                         <ShoppingBag className="w-3.5 h-3.5" />
                         <span>Produto</span>
+                      </button>
+                    )}
+
+                    {apt.status === "PENDING" && (
+                      <button
+                        onClick={() => updateStatus(apt.id, "CONFIRMED")}
+                        className="px-3 py-1.5 rounded-xl bg-sky-500/20 text-sky-300 hover:bg-sky-400 hover:text-black text-xs font-semibold transition-all shrink-0 cursor-pointer"
+                      >
+                        Confirmar
                       </button>
                     )}
 
@@ -1366,7 +1392,7 @@ export default function AgendaPage() {
 
                 <div>
                   <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Barbeiro Responsável</label>
-                  {isAdmin ? (
+                  {isAdmin || isReception ? (
                     <select
                       value={newBarberId}
                       onChange={(e) => setNewBarberId(e.target.value)}
@@ -1374,7 +1400,7 @@ export default function AgendaPage() {
                     >
                       {BARBERS.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.name} {b.isOwner ? "(Gestor)" : "(40% a 50% / serviço)"}
+                          {b.name} {b.isOwner ? "(Gestor)" : !isReception ? "(40% a 50% / serviço)" : ""}
                         </option>
                       ))}
                     </select>
@@ -1512,7 +1538,7 @@ export default function AgendaPage() {
 
                 <div>
                   <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">Barbeiro</label>
-                  {isAdmin ? (
+                  {isAdmin || isReception ? (
                     <select
                       value={editBarberId}
                       onChange={(e) => setEditBarberId(e.target.value)}
@@ -1520,7 +1546,7 @@ export default function AgendaPage() {
                     >
                       {BARBERS.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.name} {b.isOwner ? "(Gestor · 100%)" : "(40% a 50% por serviço)"}
+                          {b.name} {b.isOwner ? "(Gestor)" : !isReception ? "(40% a 50% por serviço)" : ""}
                         </option>
                       ))}
                     </select>

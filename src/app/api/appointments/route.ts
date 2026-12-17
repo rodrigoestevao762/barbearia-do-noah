@@ -19,7 +19,8 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     const sessionUser = session?.user as any;
     const sessionRole = sessionUser?.role;
-    const isStaff = sessionRole === "ADMIN" || sessionRole === "BARBER";
+    const isStaff =
+      sessionRole === "ADMIN" || sessionRole === "BARBER" || sessionRole === "RECEPTION";
 
     const body = await req.json();
     let { 
@@ -483,8 +484,11 @@ export async function GET(req: Request) {
     const userEmail = session.user.email?.toLowerCase();
     const userPhone = sessionUser.phone?.replace(/\D/g, "") || "";
     const resolvedBarberId = userBarberId || BARBERS.find((b) => b.email.toLowerCase() === userEmail)?.id || null;
-    const isEmployee = userRole === "BARBER" || (userRole === "ADMIN" && Boolean(resolvedBarberId) && !isOwnerBarberId(resolvedBarberId));
-    const isOwnerAdmin = userRole === "ADMIN" && !isEmployee;
+    const isReception = userRole === "RECEPTION";
+    const isEmployee =
+      !isReception &&
+      (userRole === "BARBER" || (userRole === "ADMIN" && Boolean(resolvedBarberId) && !isOwnerBarberId(resolvedBarberId)));
+    const isOwnerAdmin = (userRole === "ADMIN" && !isEmployee) || isReception;
 
     const { searchParams } = new URL(req.url);
     const limitParam = searchParams.get("limit");
@@ -536,7 +540,8 @@ export async function GET(req: Request) {
     const finalApts = Array.from(map.values())
       .filter((a) => !a.id?.includes("almir") && !a.user?.name?.toLowerCase().includes("almir"))
       .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      .slice(0, limit);
+      .slice(0, limit)
+      .map((a: any) => (isReception ? { ...a, walletUsed: undefined } : a));
 
     return NextResponse.json(finalApts);
   } catch (error) {

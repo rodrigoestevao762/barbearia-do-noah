@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { verifyPasswordResetToken } from "@/lib/reset-token";
 import { BARBERS } from "@/lib/barbers";
+import { RECEPTION_ACCOUNT } from "@/lib/reception";
 import { findStoredUserByEmailOrPhone, updateStoredUserPasswordHash } from "@/lib/users-store";
 
 export async function POST(req: Request) {
@@ -32,6 +33,8 @@ export async function POST(req: Request) {
 
     const userEmail = preCheck.email;
     const matchedBarber = BARBERS.find((b) => b.email.toLowerCase() === userEmail);
+    const matchedReception =
+      RECEPTION_ACCOUNT.email.toLowerCase() === userEmail ? RECEPTION_ACCOUNT : null;
     const storedUser = findStoredUserByEmailOrPhone(userEmail);
 
     let existingDbUser: { id: string; password: string | null; updatedAt: Date } | null = null;
@@ -41,6 +44,7 @@ export async function POST(req: Request) {
           OR: [
             { email: { equals: userEmail, mode: "insensitive" } },
             ...(matchedBarber ? [{ id: matchedBarber.id }] : []),
+            ...(matchedReception ? [{ id: matchedReception.id }] : []),
           ],
         },
         select: { id: true, password: true, updatedAt: true },
@@ -49,7 +53,7 @@ export async function POST(req: Request) {
       existingDbUser = null;
     }
 
-    if (!existingDbUser && !matchedBarber && !storedUser) {
+    if (!existingDbUser && !matchedBarber && !matchedReception && !storedUser) {
       return NextResponse.json(
         { error: "Conta não encontrada para redefinição." },
         { status: 404 }
@@ -88,6 +92,19 @@ export async function POST(req: Request) {
             email: matchedBarber.email,
             phone: matchedBarber.phone,
             role: matchedBarber.role,
+            password: hashedPassword,
+          },
+        });
+      } else if (matchedReception) {
+        await prisma.user.upsert({
+          where: { id: matchedReception.id },
+          update: { password: hashedPassword, email: matchedReception.email },
+          create: {
+            id: matchedReception.id,
+            name: matchedReception.name,
+            email: matchedReception.email,
+            phone: null,
+            role: "RECEPTION",
             password: hashedPassword,
           },
         });

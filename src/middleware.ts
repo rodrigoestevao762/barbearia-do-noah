@@ -217,9 +217,14 @@ export async function middleware(request: NextRequest) {
 
   let isRevokedSession = Boolean((token as any)?.invalidated || (token as any)?.role === "INVALID");
   if (token && (token as any).role !== "CLIENT") {
+    const tRole = String((token as any).role || "");
     const tId = String((token as any).barberId || (token as any).id || "");
     const tEmail = String((token as any).email || "").toLowerCase();
-    if (!VALID_BARBER_IDS.has(tId) && !VALID_BARBER_EMAILS.has(tEmail)) {
+    if (tRole === "RECEPTION") {
+      if (tId !== "recepcao-matriz" && tEmail !== "pedro_apcf@hotmail.com") {
+        isRevokedSession = true;
+      }
+    } else if (!VALID_BARBER_IDS.has(tId) && !VALID_BARBER_EMAILS.has(tEmail)) {
       isRevokedSession = true;
     }
   }
@@ -248,8 +253,19 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/painel-cliente", request.url));
   }
 
-  // Se barbeiro/gestor tentar acessar painel de cliente (/painel-cliente)
+  // Se barbeiro/gestor/recepção tentar acessar painel de cliente (/painel-cliente)
   if (token && isClientRoute && (token as any).role !== "CLIENT") {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
+  // Conta da Recepção não pode acessar telas financeiras, fechamento de caixa nem ajustes privados
+  if (
+    token &&
+    (token as any).role === "RECEPTION" &&
+    (url.startsWith("/dashboard/financeiro") ||
+      url.startsWith("/dashboard/fechamento") ||
+      url.startsWith("/dashboard/settings"))
+  ) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

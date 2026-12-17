@@ -1,6 +1,20 @@
+import { redirect } from 'next/navigation';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { Settings, Sparkles, Bell } from 'lucide-react';
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    redirect('/login?callbackUrl=/dashboard/settings');
+  }
+  const role = (session.user as any)?.role || 'CLIENT';
+  if (role === 'CLIENT') {
+    redirect('/painel-cliente');
+  }
+  if (role === 'RECEPTION') {
+    redirect('/dashboard');
+  }
   return (
     <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="bg-white/5 border border-white/10 rounded-3xl p-8 backdrop-blur-md">

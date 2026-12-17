@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import fs from "fs";
 import path from "path";
 import { BARBERS } from "@/lib/barbers";
+import { RECEPTION_ACCOUNT } from "@/lib/reception";
 
 export interface StoredUser {
   id: string;
@@ -9,7 +10,7 @@ export interface StoredUser {
   email: string | null;
   phone: string | null;
   passwordHash: string;
-  role: "ADMIN" | "BARBER" | "CLIENT";
+  role: "ADMIN" | "BARBER" | "RECEPTION" | "CLIENT";
   barberId?: string | null;
   createdAt: string;
   aliases?: string[];
@@ -23,17 +24,30 @@ const DISK_FILE =
 // Hash bcrypt padrão para primeiro acesso dos barbeiros pré-configurados
 const DEFAULT_PASSWORD_HASH = "$2b$10$3nbfFPEGUEz5IOBYGT4GXOax0/yVHF25z9UJHNc8qTYD9aDCU5ulO";
 
-const INITIAL_USERS: StoredUser[] = BARBERS.map((barber) => ({
-  id: barber.id,
-  name: barber.name,
-  email: barber.email,
-  phone: barber.phone,
-  passwordHash: DEFAULT_PASSWORD_HASH,
-  role: barber.role,
-  barberId: barber.id,
-  createdAt: "2026-01-01T00:00:00.000Z",
-  aliases: barber.aliases || [barber.name.toLowerCase()],
-}));
+const INITIAL_USERS: StoredUser[] = [
+  ...BARBERS.map((barber) => ({
+    id: barber.id,
+    name: barber.name,
+    email: barber.email,
+    phone: barber.phone,
+    passwordHash: DEFAULT_PASSWORD_HASH,
+    role: barber.role,
+    barberId: barber.id,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    aliases: barber.aliases || [barber.name.toLowerCase()],
+  })),
+  {
+    id: RECEPTION_ACCOUNT.id,
+    name: RECEPTION_ACCOUNT.name,
+    email: RECEPTION_ACCOUNT.email,
+    phone: null,
+    passwordHash: RECEPTION_ACCOUNT.passwordHash,
+    role: "RECEPTION",
+    barberId: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    aliases: RECEPTION_ACCOUNT.aliases,
+  },
+];
 
 declare global {
   var __pf_users: StoredUser[] | undefined;

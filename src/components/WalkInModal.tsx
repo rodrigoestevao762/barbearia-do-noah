@@ -19,6 +19,8 @@ interface WalkInModalProps {
   isOpen: boolean;
   onClose: () => void;
   isAdmin: boolean;
+  canSelectAnyBarber?: boolean;
+  hideFinancials?: boolean;
   currentBarberId?: string;
   defaultDate: string;
   onSuccess: (message: string) => void;
@@ -28,10 +30,13 @@ export default function WalkInModal({
   isOpen,
   onClose,
   isAdmin,
+  canSelectAnyBarber,
+  hideFinancials = false,
   currentBarberId = OWNER_BARBER_ID,
   defaultDate,
   onSuccess,
 }: WalkInModalProps) {
+  const allowBarberSelection = canSelectAnyBarber ?? isAdmin;
   const todayBrazilStr = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   const nowBrazilTimeStr = new Date().toLocaleTimeString("pt-BR", {
     timeZone: "America/Sao_Paulo",
@@ -47,7 +52,7 @@ export default function WalkInModal({
     );
   };
   const [walkInBarberId, setWalkInBarberId] = useState<string>(() =>
-    isAdmin ? OWNER_BARBER_ID : currentBarberId
+    allowBarberSelection ? OWNER_BARBER_ID : currentBarberId
   );
   const [walkInClientName, setWalkInClientName] = useState<string>("Cliente Balcão");
   const [walkInClientPhone, setWalkInClientPhone] = useState<string>("");
@@ -64,10 +69,10 @@ export default function WalkInModal({
   const daySlots = operatingSlots.length > 0 ? operatingSlots : WEEKDAY_HOURS;
 
   useEffect(() => {
-    if (!isAdmin && currentBarberId) {
+    if (!allowBarberSelection && currentBarberId) {
       setWalkInBarberId(currentBarberId);
     }
-  }, [isAdmin, currentBarberId]);
+  }, [allowBarberSelection, currentBarberId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -188,7 +193,7 @@ export default function WalkInModal({
                 <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
                   Barbeiro que Atendeu
                 </label>
-                {isAdmin ? (
+                {allowBarberSelection ? (
                   <select
                     value={walkInBarberId}
                     onChange={(e) => setWalkInBarberId(e.target.value)}
@@ -228,7 +233,9 @@ export default function WalkInModal({
                     onChange={(e) => setWalkInStatus(e.target.value as "COMPLETED" | "CONFIRMED")}
                     className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs outline-none"
                   >
-                    <option value="COMPLETED">Concluído (Lançar no Caixa)</option>
+                    <option value="COMPLETED">
+                      {hideFinancials ? "Concluído (Atendimento Balcão)" : "Concluído (Lançar no Caixa)"}
+                    </option>
                     <option value="CONFIRMED">Na Cadeira / Confirmado</option>
                   </select>
                 </div>
@@ -291,8 +298,10 @@ export default function WalkInModal({
                             (a, s) => a + s.price * getServiceCommissionRate(s, !isEmployeeSelected),
                             0
                           );
-                          return isEmployeeSelected
+                          return !hideFinancials && isEmployeeSelected
                             ? `${selectedServiceIds.length}× · R$ ${totalP.toFixed(2)} (Comissão: R$ ${totalComm.toFixed(2)})`
+                            : hideFinancials
+                            ? `${selectedServiceIds.length}× selecionado(s)`
                             : `${selectedServiceIds.length}× · Total R$ ${totalP.toFixed(2)}`;
                         })()
                       : "Nenhum selecionado"}
@@ -318,8 +327,8 @@ export default function WalkInModal({
                         <div className="min-w-0">
                           <span className="font-medium block truncate">{s.name}</span>
                           <span className="text-[10px] font-mono text-gray-400">
-                            {s.duration} min · R$ {s.price.toFixed(2)}
-                            {isEmployeeSelected ? ` · Com. ${Math.round(rate * 100)}% (R$ ${comm.toFixed(2)})` : ""}
+                            {s.duration} min{!hideFinancials ? ` · R$ ${s.price.toFixed(2)}` : ""}
+                            {!hideFinancials && isEmployeeSelected ? ` · Com. ${Math.round(rate * 100)}% (R$ ${comm.toFixed(2)})` : ""}
                           </span>
                         </div>
                         <span
@@ -387,13 +396,15 @@ export default function WalkInModal({
                   className="w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase font-mono tracking-wider text-xs py-3.5 rounded-xl transition-all shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isSubmitting
-                    ? "Registrando no Caixa..."
+                    ? "Registrando atendimento..."
                     : selectedServiceIds.length === 0
                     ? "Selecione 1 ou mais serviços"
                     : !walkInTime
                     ? "Selecione um horário"
                     : walkInStatus === "COMPLETED"
-                    ? `Confirmar (${walkInTime}) & Lançar no Caixa`
+                    ? hideFinancials
+                      ? `Confirmar (${walkInTime}) & Registrar Balcão`
+                      : `Confirmar (${walkInTime}) & Lançar no Caixa`
                     : `Confirmar (${walkInTime}) sem Travar Agenda`}
                 </button>
               </div>

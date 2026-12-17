@@ -1,11 +1,24 @@
 export const dynamic = 'force-dynamic';
 
+import { redirect } from 'next/navigation';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import { getAllStoredUsers } from '@/lib/users-store';
 import { getAllStoredAppointments } from '@/lib/appointments-store';
 import ClientesClientView, { ClientData } from './ClientesClientView';
 
 export default async function ClientesPage() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    redirect('/login?callbackUrl=/dashboard/clientes');
+  }
+  const userRole = (session.user as any)?.role || 'CLIENT';
+  if (userRole === 'CLIENT') {
+    redirect('/painel-cliente');
+  }
+  const canViewWallet = userRole === 'ADMIN';
+
   const clientsMap = new Map<string, ClientData>();
 
   // 1. Carrega todos os agendamentos para mapear histórico
@@ -56,11 +69,11 @@ export default async function ClientesPage() {
             name: dbU.name || 'Cliente VIP',
             email: dbU.email,
             phone: dbU.phone,
-            walletBalance: Number(dbU.walletBalance || 0),
+            walletBalance: canViewWallet ? Number(dbU.walletBalance || 0) : 0,
             createdAt: dbU.createdAt ? dbU.createdAt.toISOString() : new Date().toISOString(),
             totalAppointments: 0,
           });
-        } else if (typeof dbU.walletBalance === 'number') {
+        } else if (canViewWallet && typeof dbU.walletBalance === 'number') {
           existing.walletBalance = Number(dbU.walletBalance || 0);
         }
       }
