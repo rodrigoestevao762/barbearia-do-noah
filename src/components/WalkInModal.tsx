@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Check } from "lucide-react";
+import { X, Check, Plus, Minus, ShoppingBag, Receipt, Search, CheckCircle2 } from "lucide-react";
 import {
   BARBERS,
   OWNER_BARBER_ID,
@@ -10,7 +10,8 @@ import {
   isOwnerBarberId,
   getServiceCommissionRate,
 } from "@/lib/barbers";
-import { OFFICIAL_SERVICES, buildCombinedService } from "@/lib/services";
+import { OFFICIAL_SERVICES } from "@/lib/services";
+import { BARBER_PRODUCTS_CATALOG, ProductCategory } from "@/lib/products";
 import { getDisplayTime } from "@/lib/timezone";
 import { getOperatingHoursForDate, WEEKDAY_HOURS } from "@/lib/scheduling";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
@@ -46,11 +47,28 @@ export default function WalkInModal({
   });
 
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(["corte"]);
+  const [productCart, setProductCart] = useState<Record<string, number>>({});
+  const [productFilter, setProductFilter] = useState<"ALL" | ProductCategory>("ALL");
+  const [productSearch, setProductSearch] = useState("");
+
   const toggleWalkInService = (id: string) => {
     setSelectedServiceIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
+
+  const adjustProductQty = (prodId: string, delta: number) => {
+    setProductCart((prev) => {
+      const next = Math.max(0, Math.min(30, (prev[prodId] || 0) + delta));
+      if (next === 0) {
+        const copy = { ...prev };
+        delete copy[prodId];
+        return copy;
+      }
+      return { ...prev, [prodId]: next };
+    });
+  };
+
   const [walkInBarberId, setWalkInBarberId] = useState<string>(() =>
     allowBarberSelection ? OWNER_BARBER_ID : currentBarberId
   );
@@ -58,8 +76,11 @@ export default function WalkInModal({
   const [walkInClientPhone, setWalkInClientPhone] = useState<string>("");
   const [walkInDate, setWalkInDate] = useState<string>(() => defaultDate || todayBrazilStr);
   const [walkInTime, setWalkInTime] = useState<string>("");
-  const [walkInStatus, setWalkInStatus] = useState<"COMPLETED" | "CONFIRMED">("COMPLETED");
+
+  // Fluxo Comanda Aberta (pagar no final) vs Fechar & Pagar Agora
+  const [settlementMode, setSettlementMode] = useState<"OPEN_COMANDA" | "PAY_NOW">("OPEN_COMANDA");
   const [paymentMethod, setPaymentMethod] = useState<string>("PIX");
+
   const [walkInBookedSlots, setWalkInBookedSlots] = useState<string[]>([]);
   const [walkInError, setWalkInError] = useState<string | null>(null);
   const [isLoadingWalkInSlots, setIsLoadingWalkInSlots] = useState(false);
@@ -78,6 +99,10 @@ export default function WalkInModal({
     if (!isOpen) return;
     setWalkInError(null);
     setWalkInDate(defaultDate || todayBrazilStr);
+    setProductCart({});
+    setProductSearch("");
+    setProductFilter("ALL");
+    setSettlementMode("OPEN_COMANDA");
   }, [isOpen, defaultDate, todayBrazilStr]);
 
   useEffect(() => {
@@ -111,34 +136,81 @@ export default function WalkInModal({
       .finally(() => setIsLoadingWalkInSlots(false));
   }, [isOpen, walkInDate, walkInBarberId, todayBrazilStr, nowBrazilTimeStr]);
 
-  const submitWalkIn = async () => {
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    return BARBER_PRODUCTS_CATALOG.filter((item) => {
+      const okCat = productFilter === "ALL" || item.category === productFilter;
+      const okQ =
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q);
+      return okCat && okQ;
+    });
+  }, [productFilter, productSearch]);
+
+  const totalProductsCount = useMemo(
+    () => Object.values(productCart).reduce((acc, q) => acc + q, 0),
+    [productCart]
+  );
+
+  const selectedSummary = useMemo(() => {
+    const serviceObjs = OFFICIAL_SERVICES.filter((s) => selectedServiceIds.includes(s.id));
+    const serviceTotal = serviceObjs.reduce((a, s) => a + s.price, 0);
+    let productsTotal = 0;
+    for (const [prodId, qty] of Object.entries(productCart)) {
+      const p = BARBER_PRODUCTS_CATALOG.find((item) => item.id === prodId);
+      if (p && qty > 0) productsTotal += p.price * qty;
+    }
+    const grandTotal = Math.round((serviceTotal + productsTotal) * 100) / 100;
+    return { serviceTotal, productsTotal, grandTotal };
+  }, [selectedServiceIds, productCart]);
+
+  const submitComanda = async () => {
     if (!walkInTime) {
       setWalkInError("Selecione o horário do atendimento.");
       return;
     }
-    if (selectedServiceIds.length === 0) {
-      setWalkInError("Selecione pelo menos 1 serviço realizado.");
+
+    const itemsPayload = [
+      ...selectedServiceIds.map((svcId) => ({
+        kind: "SERVICE" as const,
+        refId: svcId,
+        quantity: 1,
+        barberId: walkInBarberId,
+      })),
+      ...Object.entries(productCart)
+        .filter(([, qty]) => qty > 0)
+        .map(([prodId, qty]) => ({
+          kind: "PRODUCT" as const,
+          refId: prodId,
+          quantity: qty,
+          barberId: walkInBarberId,
+        })),
+    ];
+
+    if (itemsPayload.length === 0) {
+      setWalkInError("Selecione pelo menos 1 serviço ou produto/bebida.");
       return;
     }
+
     setIsSubmitting(true);
     setWalkInError(null);
     try {
-      const chosenService = buildCombinedService(selectedServiceIds);
       const targetDate = walkInDate || defaultDate;
       const targetTime = walkInTime;
-      const res = await fetch("/api/appointments", {
+      const closeNow = settlementMode === "PAY_NOW";
+
+      const res = await fetch("/api/comandas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          serviceId: chosenService.id,
-          serviceIds: selectedServiceIds,
           barberId: walkInBarberId,
-          date: `${targetDate}T${targetTime}:00-03:00`,
-          isWalkIn: true,
-          status: walkInStatus,
           clientName: walkInClientName.trim() || "Cliente Balcão",
           clientPhone: walkInClientPhone.trim(),
-          paymentMethod,
+          date: `${targetDate}T${targetTime}:00-03:00`,
+          items: itemsPayload,
+          closeImmediately: closeNow,
+          paymentMethod: closeNow ? paymentMethod : undefined,
         }),
       });
 
@@ -147,16 +219,18 @@ export default function WalkInModal({
         onClose();
         setWalkInClientName("Cliente Balcão");
         setWalkInClientPhone("");
-        const attendantName = getBarberById(walkInBarberId).name;
-        const dateBr = targetDate.split("-").reverse().join("/");
+        setProductCart({});
         onSuccess(
-          `Cliente Balcão (${chosenService.name}) registrado para ${attendantName} em ${dateBr} às ${targetTime} (sem travar a agenda!).`
+          data.message ||
+            (closeNow
+              ? `Atendimento fechado e lançado (${paymentMethod})!`
+              : "Comanda aberta! Adicione novos consumos e feche só no final.")
         );
       } else {
-        setWalkInError(data.error || "Não foi possível registrar neste horário.");
+        setWalkInError(data.error || "Não foi possível registrar a comanda.");
       }
     } catch {
-      setWalkInError("Erro de conexão ao registrar Cliente Balcão.");
+      setWalkInError("Erro de conexão ao registrar comanda.");
     } finally {
       setIsSubmitting(false);
     }
@@ -164,6 +238,7 @@ export default function WalkInModal({
 
   const currentAttendant = getBarberById(walkInBarberId);
   const isEmployeeSelected = !isOwnerBarberId(walkInBarberId);
+  const totalItemsSelected = selectedServiceIds.length + totalProductsCount;
 
   return (
     <AnimatePresence>
@@ -174,7 +249,7 @@ export default function WalkInModal({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             onClick={(e) => e.stopPropagation()}
-            className="my-auto bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 sm:p-8 max-w-lg w-full max-h-[calc(100dvh-7.5rem)] overflow-y-auto shadow-2xl relative font-sans text-white"
+            className="my-auto bg-[#080A0E] border border-[#DFBA73]/30 rounded-3xl p-6 sm:p-8 max-w-2xl w-full max-h-[calc(100dvh-6rem)] overflow-y-auto shadow-2xl relative font-sans text-white"
           >
             <button
               onClick={onClose}
@@ -183,36 +258,68 @@ export default function WalkInModal({
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-xl font-serif text-white mb-1">Registrar Cliente Balcão</h3>
+            <h3 className="text-xl font-serif text-white mb-1">
+              Cliente Balcão • Comanda de Atendimento
+            </h3>
             <p className="text-xs text-gray-400 mb-5">
-              Selecione o horário do atendimento — este lançamento entra no caixa e <strong className="text-emerald-300 font-medium">não trava a sua agenda online</strong>.
+              Escolha serviços, bebidas ou produtos e decida se deseja <strong className="text-[#F5D799]">deixar a comanda aberta</strong> para pagar tudo junto só no final (sem travar a agenda online).
             </p>
 
             <div className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
-                  Barbeiro que Atendeu
-                </label>
-                {allowBarberSelection ? (
-                  <select
-                    value={walkInBarberId}
-                    onChange={(e) => setWalkInBarberId(e.target.value)}
-                    className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none"
-                  >
-                    {BARBERS.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name} {b.isOwner ? "(Gestor)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <div className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-[#DFBA73] font-mono text-xs font-semibold">
-                    ✂️ {currentAttendant.name} (Você)
-                  </div>
-                )}
+              {/* Barbeiro + Cliente */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                    Barbeiro Responsável
+                  </label>
+                  {allowBarberSelection ? (
+                    <select
+                      value={walkInBarberId}
+                      onChange={(e) => setWalkInBarberId(e.target.value)}
+                      className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs outline-none"
+                    >
+                      {BARBERS.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} {b.isOwner ? "(Gestor)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-[#DFBA73] font-mono text-xs font-semibold">
+                      ✂️ {currentAttendant.name}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                    Nome do Cliente
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Cliente Balcão"
+                    value={walkInClientName}
+                    onChange={(e) => setWalkInClientName(e.target.value)}
+                    className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs outline-none focus:border-[#DFBA73]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
+                    WhatsApp (Opcional)
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="(65) 99999-9999"
+                    value={walkInClientPhone}
+                    onChange={(e) => setWalkInClientPhone(e.target.value)}
+                    className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs outline-none focus:border-[#DFBA73]"
+                  />
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Data e Horário */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
                 <div>
                   <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
                     Data na Agenda
@@ -224,90 +331,59 @@ export default function WalkInModal({
                     className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs font-mono outline-none focus:border-[#DFBA73] [&::-webkit-calendar-picker-indicator]:invert"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
-                    Situação
-                  </label>
-                  <select
-                    value={walkInStatus}
-                    onChange={(e) => setWalkInStatus(e.target.value as "COMPLETED" | "CONFIRMED")}
-                    className="w-full bg-[#050608] border border-white/10 rounded-xl px-3.5 py-2.5 text-white text-xs outline-none"
-                  >
-                    <option value="COMPLETED">
-                      {hideFinancials ? "Concluído (Atendimento Balcão)" : "Concluído (Lançar no Caixa)"}
-                    </option>
-                    <option value="CONFIRMED">Na Cadeira / Confirmado</option>
-                  </select>
+
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-mono uppercase text-gray-400">
+                      Horário (Sem Trava)
+                    </label>
+                    <span className="text-[10px] font-mono text-[#DFBA73]">
+                      {isLoadingWalkInSlots
+                        ? "Carregando..."
+                        : walkInTime
+                        ? `Selecionado: ${walkInTime}`
+                        : "Selecione"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 sm:grid-cols-7 gap-1.5 max-h-24 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2">
+                    {daySlots.map((slot) => {
+                      const hasRecord = walkInBookedSlots.includes(slot);
+                      const isSelected = walkInTime === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setWalkInTime(slot)}
+                          className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold transition-all border cursor-pointer ${
+                            isSelected
+                              ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black border-[#DFBA73]"
+                              : hasRecord
+                              ? "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                              : "bg-white/[0.03] border-white/10 text-gray-200 hover:border-[#DFBA73]/60"
+                          }`}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
+              {/* Serviços Realizados */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-[11px] font-mono uppercase text-gray-400">
-                    Horário do Atendimento (Sem Trava)
-                  </label>
-                  <span className="text-[10px] font-mono text-[#DFBA73]">
-                    {isLoadingWalkInSlots
-                      ? "Carregando..."
-                      : walkInTime
-                      ? `Selecionado: ${walkInTime}`
-                      : "Selecione um horário"}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-44 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2.5">
-                  {daySlots.map((slot) => {
-                    const hasRecord = walkInBookedSlots.includes(slot);
-                    const isSelected = walkInTime === slot;
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => setWalkInTime(slot)}
-                        title={hasRecord ? "Já existe atendimento neste horário (liberado para lançar)" : "Selecionar horário"}
-                        className={`py-2 px-1 rounded-xl text-[11px] font-mono font-bold transition-all border relative cursor-pointer ${
-                          isSelected
-                            ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black border-[#DFBA73] shadow-md"
-                            : hasRecord
-                            ? "bg-amber-500/10 border-amber-500/30 text-amber-200 hover:border-[#DFBA73]"
-                            : "bg-white/[0.03] border-white/10 text-gray-200 hover:border-[#DFBA73]/60"
-                        }`}
-                      >
-                        {slot}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {walkInError && <p className="text-[11px] text-red-400 font-mono mt-1.5">{walkInError}</p>}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-[11px] font-mono uppercase text-gray-400">
-                    Serviços Realizados (1 ou mais)
+                    Serviços Realizados (Opcional se for só produto/bebida)
                   </label>
                   <span className="text-[10px] font-mono text-[#DFBA73] font-bold">
-                    {selectedServiceIds.length > 0
-                      ? (() => {
-                          const selectedObjs = OFFICIAL_SERVICES.filter((s) =>
-                            selectedServiceIds.includes(s.id)
-                          );
-                          const totalP = selectedObjs.reduce((a, s) => a + s.price, 0);
-                          const totalComm = selectedObjs.reduce(
-                            (a, s) => a + s.price * getServiceCommissionRate(s, !isEmployeeSelected),
-                            0
-                          );
-                          return !hideFinancials && isEmployeeSelected
-                            ? `${selectedServiceIds.length}× · R$ ${totalP.toFixed(2)} (Comissão: R$ ${totalComm.toFixed(2)})`
-                            : hideFinancials
-                            ? `${selectedServiceIds.length}× selecionado(s)`
-                            : `${selectedServiceIds.length}× · Total R$ ${totalP.toFixed(2)}`;
-                        })()
-                      : "Nenhum selecionado"}
+                    {selectedServiceIds.length}× selecionado(s)
+                    {!hideFinancials && selectedServiceIds.length > 0
+                      ? ` · R$ ${selectedSummary.serviceTotal.toFixed(2)}`
+                      : ""}
                   </span>
                 </div>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2">
+                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-2xl p-2">
                   {OFFICIAL_SERVICES.map((s) => {
                     const checked = selectedServiceIds.includes(s.id);
                     const rate = getServiceCommissionRate(s, false);
@@ -327,8 +403,10 @@ export default function WalkInModal({
                         <div className="min-w-0">
                           <span className="font-medium block truncate">{s.name}</span>
                           <span className="text-[10px] font-mono text-gray-400">
-                            {s.duration} min{!hideFinancials ? ` · R$ ${s.price.toFixed(2)}` : ""}
-                            {!hideFinancials && isEmployeeSelected ? ` · Com. ${Math.round(rate * 100)}% (R$ ${comm.toFixed(2)})` : ""}
+                            {s.duration} min · R$ {s.price.toFixed(2)}
+                            {!hideFinancials && isEmployeeSelected
+                              ? ` · Com. ${Math.round(rate * 100)}% (R$ ${comm.toFixed(2)})`
+                              : ""}
                           </span>
                         </div>
                         <span
@@ -346,66 +424,176 @@ export default function WalkInModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
-                    Nome do Cliente (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Cliente Balcão"
-                    value={walkInClientName}
-                    onChange={(e) => setWalkInClientName(e.target.value)}
-                    className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none focus:border-[#DFBA73]"
-                  />
+              {/* Produtos & Bebidas na Mesma Comanda */}
+              <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShoppingBag className="w-4 h-4 text-[#DFBA73]" />
+                    <label className="text-[11px] font-mono uppercase text-white font-bold">
+                      Produtos & Bebidas na Comanda
+                    </label>
+                  </div>
+                  <span className="text-[10px] font-mono text-[#F5D799] font-bold">
+                    {totalProductsCount} item(ns)
+                    {totalProductsCount > 0 ? ` · R$ ${selectedSummary.productsTotal.toFixed(2)}` : ""}
+                  </span>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
-                    WhatsApp (Opcional)
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="(65) 99999-9999"
-                    value={walkInClientPhone}
-                    onChange={(e) => setWalkInClientPhone(e.target.value)}
-                    className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none focus:border-[#DFBA73]"
-                  />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {(["ALL", "PRODUTO", "BEBIDA"] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setProductFilter(cat)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold uppercase cursor-pointer border ${
+                        productFilter === cat
+                          ? "bg-[#DFBA73]/20 border-[#DFBA73] text-[#F5D799]"
+                          : "bg-white/[0.03] border-white/10 text-gray-400"
+                      }`}
+                    >
+                      {cat === "ALL" ? "Todos" : cat === "PRODUTO" ? "Pomadas / Produtos" : "Cervejas & Bebidas"}
+                    </button>
+                  ))}
+                  <div className="relative flex-1 min-w-[140px]">
+                    <Search className="w-3 h-3 text-gray-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      placeholder="Filtrar pomada, cerveja..."
+                      className="w-full bg-[#050608] border border-white/10 rounded-lg pl-7 pr-2.5 py-1 text-[11px] text-white outline-none focus:border-[#DFBA73]"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1 bg-[#050608] border border-white/10 rounded-xl p-2">
+                  {filteredProducts.map((p) => {
+                    const qty = productCart[p.id] || 0;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${
+                          qty > 0
+                            ? "bg-[#DFBA73]/10 border-[#DFBA73]/50"
+                            : "bg-white/[0.02] border-white/5"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="text-white font-medium block truncate">{p.name}</span>
+                          <span className="text-[10px] font-mono text-gray-400">
+                            {p.category === "BEBIDA" ? "Bebida" : "Produto"} · R$ {p.price.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => adjustProductQty(p.id, -1)}
+                            className="w-6 h-6 rounded-md bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-5 text-center font-mono font-bold text-[#F5D799]">
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => adjustProductQty(p.id, 1)}
+                            className="w-6 h-6 rounded-md bg-[#DFBA73]/20 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-mono uppercase text-gray-400 mb-1">
-                  Forma de Pagamento
-                </label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full bg-[#050608] border border-white/10 rounded-xl px-4 py-2.5 text-white text-xs outline-none"
-                >
-                  <option value="PIX">PIX</option>
-                  <option value="CARTAO_CREDITO">Cartão de Crédito</option>
-                  <option value="CARTAO_DEBITO">Cartão de Débito</option>
-                  <option value="DINHEIRO">Dinheiro</option>
-                </select>
+              {walkInError && <p className="text-[11px] text-red-400 font-mono">{walkInError}</p>}
+
+              {/* Escolha do Momento do Pagamento */}
+              <div className="bg-[#050608] border border-[#DFBA73]/30 rounded-2xl p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono uppercase text-gray-400 font-bold">
+                    Quando o cliente vai pagar?
+                  </span>
+                  <span className="text-sm font-serif font-bold text-[#F5D799]">
+                    Total atual: R$ {selectedSummary.grandTotal.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSettlementMode("OPEN_COMANDA")}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      settlementMode === "OPEN_COMANDA"
+                        ? "bg-[#DFBA73]/15 border-[#DFBA73] text-white"
+                        : "bg-white/[0.02] border-white/10 text-gray-400 hover:border-white/20"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-[#F5D799]">
+                      <Receipt className="w-4 h-4" /> Deixar Comanda Aberta
+                    </div>
+                    <p className="text-[11px] text-gray-400 mt-0.5">
+                      Paga só no final. Permite ir adicionando cerveja, refri ou pomada depois.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSettlementMode("PAY_NOW")}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      settlementMode === "PAY_NOW"
+                        ? "bg-emerald-500/15 border-emerald-400 text-white"
+                        : "bg-white/[0.02] border-white/10 text-gray-400 hover:border-white/20"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4" /> Fechar & Pagar Agora
+                    </div>
+                    <p className="text-[11px] text-gray-400 mt-0.5">
+                      Já recebeu tudo agora e deseja encerrar na hora.
+                    </p>
+                  </button>
+                </div>
+
+                {settlementMode === "PAY_NOW" && (
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase text-gray-400 mb-1">
+                      Forma de Pagamento
+                    </label>
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                      className="w-full bg-[#080A0E] border border-emerald-500/35 rounded-xl px-4 py-2.5 text-white text-xs outline-none"
+                    >
+                      <option value="PIX">PIX</option>
+                      <option value="CARTAO_CREDITO">Cartão de Crédito</option>
+                      <option value="CARTAO_DEBITO">Cartão de Débito</option>
+                      <option value="DINHEIRO">Dinheiro</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
-              <div className="pt-2">
+              <div className="pt-1">
                 <button
-                  onClick={submitWalkIn}
-                  disabled={isSubmitting || !walkInTime || selectedServiceIds.length === 0}
-                  className="w-full bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black font-bold uppercase font-mono tracking-wider text-xs py-3.5 rounded-xl transition-all shadow-lg shadow-[#DFBA73]/25 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  onClick={submitComanda}
+                  disabled={isSubmitting || !walkInTime || totalItemsSelected === 0}
+                  className={`w-full font-bold uppercase font-mono tracking-wider text-xs py-3.5 rounded-xl transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                    settlementMode === "OPEN_COMANDA"
+                      ? "bg-gradient-to-r from-[#F5D799] via-[#DFBA73] to-[#B88B38] text-black shadow-[#DFBA73]/25 hover:brightness-110"
+                      : "bg-gradient-to-r from-emerald-500 to-emerald-400 text-black shadow-emerald-500/25 hover:brightness-110"
+                  }`}
                 >
                   {isSubmitting
-                    ? "Registrando atendimento..."
-                    : selectedServiceIds.length === 0
-                    ? "Selecione 1 ou mais serviços"
-                    : !walkInTime
-                    ? "Selecione um horário"
-                    : walkInStatus === "COMPLETED"
-                    ? hideFinancials
-                      ? `Confirmar (${walkInTime}) & Registrar Balcão`
-                      : `Confirmar (${walkInTime}) & Lançar no Caixa`
-                    : `Confirmar (${walkInTime}) sem Travar Agenda`}
+                    ? "Registrando Comanda..."
+                    : totalItemsSelected === 0
+                    ? "Selecione ao menos 1 serviço ou produto"
+                    : settlementMode === "OPEN_COMANDA"
+                    ? `Abrir Comanda (${walkInTime}) — R$ ${selectedSummary.grandTotal.toFixed(2)} (Pagar no Final)`
+                    : `Fechar & Pagar Agora (${paymentMethod}) — R$ ${selectedSummary.grandTotal.toFixed(2)}`}
                 </button>
               </div>
             </div>

@@ -19,17 +19,20 @@ import {
   Coffee,
   Scissors,
   ShoppingBag,
+  Receipt,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
 import { BARBERS, BarberData, OWNER_BARBER_ID, getBarberById, isOwnerBarberId, computeAppointmentSplit } from "@/lib/barbers";
-import { OFFICIAL_SERVICES, ServiceItem, buildCombinedService } from "@/lib/services";
+import { OFFICIAL_SERVICES, ServiceItem, buildCombinedService, resolveServiceIdsFromAppointment } from "@/lib/services";
 import { getDisplayTime } from "@/lib/timezone";
 import { checkDayStatus } from "@/lib/holidays";
 import { getOperatingHoursForDate, WEEKDAY_HOURS } from "@/lib/scheduling";
 import { ExtraServiceModal } from "@/components/ExtraServiceModal";
 import ProductSaleModal, { PreselectedAppointmentRef } from "@/components/ProductSaleModal";
+import OpenComandasSection from "@/components/OpenComandasSection";
+import WalkInModal from "@/components/WalkInModal";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 
 export default function AgendaPage() {
@@ -116,10 +119,12 @@ export default function AgendaPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createErrorMsg, setCreateErrorMsg] = useState("");
 
-  // Modal Serviço Extra e Venda de Produto
+  // Modal Serviço Extra e Venda de Produto / Comanda
   const [extraServiceApt, setExtraServiceApt] = useState<any | null>(null);
   const [isProductSaleOpen, setIsProductSaleOpen] = useState(false);
   const [productSaleApt, setProductSaleApt] = useState<PreselectedAppointmentRef | null>(null);
+  const [isComandaModalOpen, setIsComandaModalOpen] = useState(false);
+  const [comandasRefreshSignal, setComandasRefreshSignal] = useState(0);
 
   // Carrega todos os horários da data para o modal de Balcão/Manual (sem travar nem ocultar horários)
   useEffect(() => {
@@ -609,6 +614,43 @@ export default function AgendaPage() {
     }
   };
 
+  const handleOpenComandaFromAppointment = async (apt: any) => {
+    const svcIds = resolveServiceIdsFromAppointment(apt?.service);
+    if (svcIds.length === 0) {
+      setToastMessage("Serviço do agendamento não identificado para abrir comanda.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/comandas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barberId: apt.barberId || resolvedBarberId,
+          clientName: apt.clientName || apt.user?.name || "Cliente",
+          clientPhone: apt.user?.phone || "",
+          appointmentId: apt.id,
+          date: apt.date,
+          items: svcIds.map((refId) => ({
+            kind: "SERVICE",
+            refId,
+            quantity: 1,
+            barberId: apt.barberId || resolvedBarberId,
+          })),
+          closeImmediately: false,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setToastMessage(data.message || "Comanda aberta para este atendimento!");
+        setComandasRefreshSignal((n) => n + 1);
+      } else {
+        setToastMessage(data.error || "Não foi possível abrir comanda.");
+      }
+    } catch {
+      setToastMessage("Erro de conexão ao abrir comanda.");
+    }
+  };
+
   const currentControlledBarber = BARBERS.find((b) => b.id === controlledBarberId) || BARBERS[0];
   const pendingRequests = appointments.filter(
     (a) => a.status === "RESCHEDULE_REQUESTED" || a.status === "CANCEL_REQUESTED"
@@ -1039,6 +1081,21 @@ export default function AgendaPage() {
       </>
       )}
 
+      {/* COMANDAS ABERTAS (CONSUMO + FECHAMENTO NO FINAL) */}
+      <OpenComandasSection
+        isAdmin={isAdmin}
+        isReception={isReception}
+        currentBarberId={resolvedBarberId}
+        activeBarberFilter={isAdmin || isReception ? selectedBarberFilter : resolvedBarberId}
+        refreshSignal={comandasRefreshSignal}
+        onOpenNewComanda={() => setIsComandaModalOpen(true)}
+        onChanged={(msg) => {
+          setToastMessage(msg);
+          fetchAgenda();
+          setComandasRefreshSignal((n) => n + 1);
+        }}
+      />
+
       {/* SEÇÃO DE SOLICITAÇÕES PENDENTES DE CLIENTES (REAGENDAMENTO / CANCELAMENTO) */}
       {pendingRequests.length > 0 && (
         <div className="bg-[#DFBA73]/10 border border-[#DFBA73]/30 rounded-3xl p-5 md:p-6 space-y-4 shadow-xl">
@@ -1288,6 +1345,18 @@ export default function AgendaPage() {
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>Alterar</span>
+                      </button>
+                    )}
+
+                    {apt.status !== "COMPLETED" && apt.status !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenComandaFromAppointment(apt)}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-[#DFBA73] border border-[#DFBA73]/35 text-[#F5D799] hover:text-black text-xs font-mono font-bold transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                        title="Abrir comanda para lançar produtos/bebidas e pagar tudo no final"
+                      >
+                        <Receipt className="w-3.5 h-3.5" />
+                        <span>Comanda</span>
                       </button>
                     )}
 
@@ -1594,6 +1663,22 @@ export default function AgendaPage() {
         onSuccess={(msg) => {
           setToastMessage(msg);
           fetchAgenda();
+        }}
+      />
+
+      {/* MODAL COMANDA / BALCÃO COMPLETA */}
+      <WalkInModal
+        isOpen={isComandaModalOpen}
+        onClose={() => setIsComandaModalOpen(false)}
+        isAdmin={isAdmin}
+        canSelectAnyBarber={isAdmin || isReception}
+        hideFinancials={isReception}
+        currentBarberId={resolvedBarberId}
+        defaultDate={selectedDate}
+        onSuccess={(msg) => {
+          setToastMessage(msg);
+          fetchAgenda();
+          setComandasRefreshSignal((n) => n + 1);
         }}
       />
 

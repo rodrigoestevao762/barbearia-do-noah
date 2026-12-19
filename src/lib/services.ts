@@ -549,3 +549,16 @@ export function buildCombinedService(ids: Array<string | null | undefined>): Ser
     badge: `${uniqueServices.length} SERVIÇOS`,
   };
 }
+
+export function resolveServiceIdsFromAppointment(
+  service?: { id?: string | null; name?: string | null } | null
+): string[] {
+  if (!service) return [];
+  if (service.name && service.name.includes(" + ")) {
+    const parts = service.name.split(" + ").map((p) => p.trim()).filter(Boolean);
+    const ids = parts.map((p) => getServiceById(p)?.id).filter(Boolean) as string[];
+    if (ids.length > 0) return ids;
+  }
+  const single = getServiceById(service.id) || getServiceById(service.name);
+  return single ? [single.id] : [];
+}

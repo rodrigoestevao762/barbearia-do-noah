@@ -40,6 +40,8 @@ import ProductSalesListCard from "@/components/ProductSalesListCard";
 import TipModal from "@/components/TipModal";
 import WalletApprovalSection from "@/components/WalletApprovalSection";
 import WeeklyRepasseSection from "@/components/WeeklyRepasseSection";
+import OpenComandasSection from "@/components/OpenComandasSection";
+import { resolveServiceIdsFromAppointment } from "@/lib/services";
 import { getShiftedWeekDateStr } from "@/lib/weekly-summary";
 import { CenterModalPortal } from "@/components/CenterModalPortal";
 
@@ -81,6 +83,7 @@ export default function DashboardPage() {
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isProductSaleOpen, setIsProductSaleOpen] = useState(false);
   const [isTipModalOpen, setIsTipModalOpen] = useState(false);
+  const [comandasRefreshSignal, setComandasRefreshSignal] = useState(0);
   const [homePeriodView, setHomePeriodView] = useState<"monthly" | "weekly">("monthly");
   const [selectedWeekDate, setSelectedWeekDate] = useState(() => {
     const d = new Date();
@@ -296,6 +299,43 @@ export default function DashboardPage() {
       fetchDashboard();
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handleOpenComandaFromAppointment = async (apt: any) => {
+    const svcIds = resolveServiceIdsFromAppointment(apt?.service);
+    if (svcIds.length === 0) {
+      setToastMessage("Serviço do agendamento não identificado para abrir comanda.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/comandas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barberId: apt.barberId || resolvedBarberId,
+          clientName: apt.clientName || apt.user?.name || "Cliente",
+          clientPhone: apt.user?.phone || "",
+          appointmentId: apt.id,
+          date: apt.date,
+          items: svcIds.map((refId) => ({
+            kind: "SERVICE",
+            refId,
+            quantity: 1,
+            barberId: apt.barberId || resolvedBarberId,
+          })),
+          closeImmediately: false,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setToastMessage(data.message || "Comanda aberta! Agora você pode incluir bebidas e produtos.");
+        setComandasRefreshSignal((n) => n + 1);
+      } else {
+        setToastMessage(data.error || "Não foi possível abrir comanda para este atendimento.");
+      }
+    } catch {
+      setToastMessage("Erro de conexão ao abrir comanda.");
     }
   };
 
@@ -1614,6 +1654,21 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* ━━━ COMANDAS ABERTAS NO ESTÚDIO (CONSUMO + FECHAMENTO NO FINAL) ━━━ */}
+      <OpenComandasSection
+        isAdmin={isAdmin}
+        isReception={isReception}
+        currentBarberId={resolvedBarberId}
+        activeBarberFilter={activeBarberFilter}
+        refreshSignal={comandasRefreshSignal}
+        onOpenNewComanda={() => setIsModalOpen(true)}
+        onChanged={(msg) => {
+          setToastMessage(msg);
+          fetchDashboard();
+          setComandasRefreshSignal((n) => n + 1);
+        }}
+      />
+
       {/* LISTA DE ATENDIMENTOS DO DIA */}
       <div id="atendimentos-do-dia" className="bg-[#080A0E] border border-white/10 rounded-3xl p-6 md:p-8 shadow-2xl space-y-5">
         <div className="flex justify-between items-center pb-4 border-b border-white/5">
@@ -1745,6 +1800,17 @@ export default function DashboardPage() {
 
                     {apt.status !== "COMPLETED" && apt.status !== "CANCELLED" && (
                       <button
+                        type="button"
+                        onClick={() => handleOpenComandaFromAppointment(apt)}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-[#DFBA73] text-[#F5D799] hover:text-black border border-[#DFBA73]/35 text-xs font-mono font-bold transition-all flex items-center gap-1 cursor-pointer"
+                        title="Abrir comanda para lançar bebidas/produtos e fechar tudo no final"
+                      >
+                        <Receipt className="w-3.5 h-3.5" /> Comanda
+                      </button>
+                    )}
+
+                    {apt.status !== "COMPLETED" && apt.status !== "CANCELLED" && (
+                      <button
                         onClick={() => updateStatus(apt.id, "COMPLETED")}
                         className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 hover:text-black text-xs font-semibold transition-all cursor-pointer"
                       >
@@ -1780,6 +1846,7 @@ export default function DashboardPage() {
         onSuccess={(msg) => {
           setToastMessage(msg);
           fetchDashboard();
+          setComandasRefreshSignal((n) => n + 1);
         }}
       />
 
@@ -1809,6 +1876,7 @@ export default function DashboardPage() {
         onSuccess={(msg) => {
           setToastMessage(msg);
           fetchDashboard();
+          setComandasRefreshSignal((n) => n + 1);
         }}
       />
 
@@ -1854,6 +1922,7 @@ export default function DashboardPage() {
         onSuccess={(msg) => {
           setToastMessage(msg);
           fetchDashboard();
+          setComandasRefreshSignal((n) => n + 1);
         }}
       />
 
